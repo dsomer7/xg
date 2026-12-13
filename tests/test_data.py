@@ -1,0 +1,59 @@
+import pandas as pd
+import pytest
+import requests
+
+from xg import data
+from xg.data import load_json, match_clock
+
+
+class FakeResponse:
+    """Stands in for what requests.get returns, without touching the network."""
+
+    def __init__(self, content: bytes, status: int = 200) -> None:
+        self.content = content
+        self.status = status
+
+    def raise_for_status(self) -> None:
+        if self.status != 200:
+            raise requests.HTTPError(f"{self.status} error")
+
+
+def test_load_json_reads_the_cache(tmp_path):
+    (tmp_path / "events").mkdir()
+    (tmp_path / "events" / "1.json").write_text('[{"id": "a"}]')
+    assert load_json("events/1.json", tmp_path) == [{"id": "a"}]
+
+
+def test_load_json_downloads_only_once(tmp_path, monkeypatch):
+    urls = []
+
+    def fake_get(url, timeout):
+        urls.append(url)
+        return FakeResponse(b'[{"id": "b"}]')
+
+    monkeypatch.setattr(requests, "get", fake_get)
+
+    first = load_json("events/2.json", tmp_path)
+    second = load_json("events/2.json", tmp_path)
+
+    assert first == second == [{"id": "b"}]
+    assert urls == [f"{data.DATA_URL}/events/2.json"]
+    assert [p.name for p in (tmp_path / "events").iterdir()] == ["2.json"]
+
+
+def test_load_json_caches_nothing_when_the_download_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(requests, "get", lambda url, timeout: FakeResponse(b"", status=404))
+
+    with pytest.raises(requests.HTTPError):
+        load_json("events/3.json", tmp_path)
+    assert not (tmp_path / "events" / "3.json").exists()
+    
+    
+def test_match_clock_carries_on_across_periods():
+    events = pd.DataFrame(
+        {
+            "period": [1, 1, 2, 2],
+            "timestamp": ["00:00:00.000", "00:47:30.000", "00:00:00.000", "00:10:00.000"],
+        }
+    )
+    assert list(match_clock(events)) == pytest.approx([0, 47.5, 47.5, 57.5])

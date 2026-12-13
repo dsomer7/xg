@@ -1,50 +1,43 @@
-from collections import Counter
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import requests
-from mplsoccer import Pitch
 
-# StatsBomb's open data on Github, frozen at one version (a commit) so the numbers never change
-DATA_URL = (
-    "https://raw.githubusercontent.com/statsbomb/open-data/"
-    "4b73468fc5b0f1950f9f66fada70ad3a4f9327cb/data"
-)
+from xg.data import load_events
+from xg.plots import credit, xg_race
+from xg.shots import goals_by_team, shots_from_events
+
 FINAL = 3869685  # Argentina v France, FIFA World Cup final, 18 December 2022
 
 
 def main() -> None:
-    url = f"{DATA_URL}/events/{FINAL}.json"
-    print(f"Downloading {url}")
-    response = requests.get(url, timeout=60)
-    response.raise_for_status()
-    events = response.json()
-    print(f"{len(events)} events, {len(response.content) / 1e6:.1f} MB")
+    events = load_events(FINAL)
+    print(f"{len(events)} events, {len(events.columns)} columns")
+    columns = ["period", "minute", "second", "type_name", "team_name", "player_name"]
+    print(events[columns].iloc[4:10].to_string())
 
-    types = Counter(event["type"]["name"] for event in events)
-    print("Most common event types:")
-    for name, count in types.most_common(8):
-        print(f"  {name:<15} {count:>5}")
+    periods = events.groupby("period")["clock"].agg(["min", "max"])
+    print("Periods (minutes played at their start and end):")
+    print(periods.round(1).to_string())
 
-    shots = [event for event in events if event["type"]["name"] == "Shot"]
-    print(f"{len(shots)} shots. The ones that went in:")
-    for shot in shots:
-        if shot["shot"]["outcome"]["name"] == "Goal":
-            minute = shot["minute"] + 1
-            team = shot["team"]["name"]
-            player = shot["player"]["name"]
-            print(f"  period {shot['period']}  {minute:>3}'  {team:<10} {player}")
+    shots = shots_from_events(events)
+    print(f"{len(shots)} shots during the match ({(events['type_name'] == 'Shot').sum()} with the shoot-out)")
+    print(shots["shot_type"].value_counts().to_string())
+    print(shots["outcome"].value_counts().to_string())
 
-    pitch = Pitch(pitch_type="statsbomb")
-    fig, ax = pitch.draw(figsize=(10, 7))
-    for team, colour in [("Argentina", "skyblue"), ("France", "darkblue")]:
-        x = [shot["location"][0] for shot in shots if shot["team"]["name"] == team]
-        y = [shot["location"][1] for shot in shots if shot["team"]["name"] == team]
-        pitch.scatter(x, y, ax=ax, s=80, color=colour, edgecolors="black", label=team)
-    ax.legend(loc="upper left")
-    ax.set_title("Every shot in the 2022 World Cup final")
-    fig.text(0.98, 0.02, "Data: StatsBomb open data", ha="right", fontsize=8)
+    per_team = shots.groupby("team").agg(
+        shots=("goal", "size"), goals=("goal", "sum"), xg=("statsbomb_xg", "sum")
+    )
+    print(per_team.round(2).to_string())
+    print(f"Score from the events: {goals_by_team(events)}")
+
+    fig, ax = plt.subplots(figsize=(10, 5))
+    xg_race(ax, shots, {"Argentina": "skyblue", "France": "darkblue"}, end=periods.loc[4, "max"])
+    for start in periods.loc[2:4, "min"]:
+        ax.axvline(start, color="grey", linestyle=":", linewidth=1)
+    ax.set_title("Argentina 3–3 France, World Cup final 2022: the xG race")
+    credit(fig)
+    fig.tight_layout()
 
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/01-final-shots.png", dpi=150)
-    print("Saved plots/01-final-shots.png")
+    fig.savefig("plots/03-final-xg-race.png", dpi=150)
+    print("Saved plots/03-final-xg-race.png")
