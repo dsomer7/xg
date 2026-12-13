@@ -1,51 +1,50 @@
 from pathlib import Path
 
-from mplsoccer import VerticalPitch
+import matplotlib.pyplot as plt
+import pandas as pd
 
-from xg.plots import credit, zone_map
+from xg.features import add_features
+from xg.plots import conversion_curve, credit
 from xg.shots import load_competition_shots, summarise
 
 WORLD_CUP = 43  # competition_id
 SEASON_2022 = 106  # season_id
+FINAL = 3869685
 
 
 def main() -> None:
     print("Loading every shot of the 2022 World Cup...")
     shots = load_competition_shots(WORLD_CUP, SEASON_2022)
-    print(f"{len(shots)} shots, {shots['goal'].sum()} goals: {shots['goal'].mean():.1%} went in")
-    print(summarise(shots, "shot_type").round(3).to_string())
+    shots = add_features(shots[shots["shot_type"] != "Penalty"])
 
-    no_penalties = shots[shots["shot_type"] != "Penalty"]
-    print(
-        f"Without penalties: {len(no_penalties)} shots, {no_penalties['goal'].sum()} goals, "
-        f"{no_penalties['goal'].mean():.1%} went in, {no_penalties['statsbomb_xg'].sum():.1f} xG"
-    )
+    columns = ["minute", "player", "x", "y", "distance", "angle", "statsbomb_xg"]
+    final_goals = shots[(shots["match_id"] == FINAL) & shots["goal"]]
+    print("Goals from open play in the final:")
+    print(final_goals[columns].round(2).to_string(index=False))
 
-    in_box = (no_penalties["x"] >= 102) & (no_penalties["y"] >= 18) & (no_penalties["y"] <= 62)
-    goals = no_penalties["goal"]
-    print(
-        f"Inside the penalty area: {in_box.mean():.0%} of shots, "
-        f"{goals[in_box].sum() / goals.sum():.0%} of goals"
-    )
-    print(summarise(no_penalties, "body_part").round(3).to_string())
+    columns = ["shots", "goals", "conversion", "xg_per_shot"]
+    by_distance = summarise(shots, pd.cut(shots["distance"], [0, 6, 12, 18, 24, 30, 40, 80]))
+    print(by_distance[columns].round(3).to_string())
+    by_angle = summarise(shots, pd.cut(shots["angle"], [0, 10, 15, 20, 30, 45, 180]))
+    print(by_angle[columns].round(3).to_string())
+    print(f"Correlation between distance and angle: {shots['distance'].corr(shots['angle']):.2f}")
 
-    teams = summarise(no_penalties, "team")
-    teams["goals_minus_xg"] = teams["goals"] - teams["xg"]
-    teams = teams.sort_values("goals_minus_xg")
-    columns = ["shots", "goals", "xg", "goals_minus_xg"]
-    print("Furthest below and above their xG (no penalties):")
-    print(teams[columns].head(3).round(2).to_string())
-    print(teams[columns].tail(3).round(2).to_string(header=False))
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+    conversion_curve(axes[0], shots, "distance", "Distance to the middle of the goal")
+    axes[0].set_ylabel("Share of shots")
+    conversion_curve(axes[1], shots, "angle", "Angle of the goal mouth [degrees]")
 
-    pitch = VerticalPitch(pitch_type="statsbomb", half=True, line_zorder=2)
-    fig, axes = pitch.draw(nrows=1, ncols=2, figsize=(12, 7))
-    zone_map(pitch, axes[0], no_penalties, "count")
-    axes[0].set_title("Where the shots came from (number of shots)")
-    zone_map(pitch, axes[1], no_penalties, "conversion")
-    axes[1].set_title("How many of them went in")
-    fig.suptitle(f"World Cup 2022: {len(no_penalties)} shots, penalties left out", fontsize=14)
+    misses, goals = shots[~shots["goal"]], shots[shots["goal"]]
+    axes[2].scatter(misses["distance"], misses["angle"], s=8, color="lightgrey", label="no goal")
+    axes[2].scatter(goals["distance"], goals["angle"], s=12, color="tab:green", label="goal")
+    axes[2].set_xlabel("Distance to the middle of the goal")
+    axes[2].set_ylabel("Angle of the goal mouth [degrees]")
+    axes[2].legend()
+
+    fig.suptitle(f"World Cup 2022: what makes a shot go in? ({len(shots)} shots, no penalties)")
     credit(fig)
+    fig.tight_layout()
 
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/05-world-cup-zones.png", dpi=150)
-    print("Saved plots/05-world-cup-zones.png")
+    fig.savefig("plots/06-distance-angle.png", dpi=150)
+    print("Saved plots/06-distance-angle.png")
