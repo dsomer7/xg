@@ -1,8 +1,12 @@
 """Drawing: every plot we make, in one place."""
 
 import matplotlib.pyplot as plt 
+import numpy as np 
 import pandas as pd 
-from mplsoccer import Pitch
+from matplotlib.ticker import PercentFormatter
+from mplsoccer import Pitch, VerticalPitch
+
+from xg.shots import summarise
 
 
 def credit(fig: plt.Figure) -> None:
@@ -44,3 +48,42 @@ def shot_map(pitch: Pitch, ax: plt.Axes, shots: pd.DataFrame, colour: str, team:
                   facecolors="none", edgecolors=colour, linewidths=2, label=f"{team} no goal".strip())
     pitch.scatter(shots.loc[goal, "x"], shots.loc[goal, "y"], s=size[goal], ax=ax,
                   color=colour, edgecolors="black", zorder=3, label=f"{team} goal".strip())    
+    
+    
+# Zone edges that follow the lines of the penalty area and the six-yard box.
+ZONES_X = [60, 90, 102, 108, 114, 120]
+ZONES_Y = [0, 18, 30, 36, 44, 50, 62, 80]
+
+
+def zone_map(pitch: VerticalPitch, ax: plt.Axes, shots: pd.DataFrame, statistic: str,
+             min_shots: int = 10) -> None:
+    """Split the attacking half into zones and colour each by its shots: statistic "count"
+    (how many) or "conversion" (the share that went in, for zones with at least `min_shots`)."""
+    bins = (ZONES_X, ZONES_Y)
+    counts = pitch.bin_statistic(shots["x"], shots["y"], statistic="count", bins=bins)
+    if statistic == "count":
+        stats, label = counts, "{:.0f}"
+    else:
+        stats = pitch.bin_statistic(shots["x"], shots["y"], values=shots["goal"].astype(float),
+                                    statistic="mean", bins=bins)
+        stats["statistic"][counts["statistic"] < min_shots] = np.nan
+        label = "{:.0%}"
+    pitch.heatmap(stats, ax=ax, cmap="Greens", edgecolors="white")
+    pitch.label_heatmap(stats, ax=ax, str_format=label, fontsize=10, ha="center", va="center",
+                        exclude_nan=True)
+    
+    
+def conversion_curve(ax: plt.Axes, shots: pd.DataFrame, column: str, label: str) -> None:
+    """The share of shots that went in against `column`, in ten groups of equal size.
+    Dots with error bars: what happened. Line: StatsBomb's average xG for the same shots."""
+    groups = pd.qcut(shots[column], q=10)
+    table = summarise(shots, groups)
+    middle = shots.groupby(groups, observed=True)[column].mean()
+    error = np.sqrt(table["conversion"] * (1 - table["conversion"]) / table["shots"])
+
+    ax.errorbar(middle, table["conversion"], yerr=error, fmt="o", capsize=3, label="share scored")
+    ax.plot(middle, table["xg_per_shot"], color="tab:orange", label="StatsBomb xG per shot")
+    ax.set_xlabel(label)
+    ax.set_ylim(bottom=0)
+    ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    ax.legend()

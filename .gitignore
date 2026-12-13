@@ -12,3 +12,4 @@ wheels/
 # Our own generated files
 plots/
 lessons/
+data/

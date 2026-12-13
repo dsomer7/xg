@@ -2,6 +2,8 @@
 
 import pandas as pd 
 
+from xg.data import load_events, load_matches
+
 SHOOTOUT = 5   # the period number of a penalty shoot-out
 PITCH_LENGTH = 120   # StatsBomb's pitch, in its own units (about a yard)
 PITCH_WIDTH = 80
@@ -42,3 +44,31 @@ def goals_by_team(events: pd.DataFrame) -> dict[str, int]:
 def flip(shots: pd.DataFrame) -> pd.DataFrame:
     """The same shots seen from the other end of the pitch: attacking right to left."""
     return shots.assign(x=PITCH_LENGTH - shots["x"], y=PITCH_WIDTH - shots["y"])
+
+
+def summarise(shots: pd.DataFrame, by) -> pd.DataFrame:
+    """Shots, goals and StatsBomb xG for each group, and the share of shots that went in."""
+    table = shots.groupby(by, observed=True).agg(
+        shots=("goal", "size"), goals=("goal", "sum"), xg=("statsbomb_xg", "sum")
+    )
+    table["conversion"] = table["goals"] / table["shots"]
+    table["xg_per_shot"] = table["xg"] / table["shots"]
+    return table
+
+
+def load_competition_shots(competition_id: int, season_id: int) -> pd.DataFrame:
+    """Every shot of every match in one season of a competition.
+    
+    Check's each match's score, worked out from its events, against the official result.
+    """
+    matches = load_matches(competition_id, season_id)
+    shots = []
+    for number, match in enumerate(matches.itertuples(), start=1):
+        print(f"\r  match {number} of {len(matches)}", end="", flush=True)
+        events = load_events(match.match_id)
+        score = goals_by_team(events)
+        if (score[match.home_team], score[match.away_team]) != (match.home_score, match.away_score):
+            raise ValueError(f"match {match.match_id}: the events give {score}")
+        shots.append(shots_from_events(events))
+    print()
+    return pd.concat(shots, ignore_index=True)

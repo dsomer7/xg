@@ -1,55 +1,51 @@
 from pathlib import Path
 
-from mplsoccer import Pitch, VerticalPitch
+from mplsoccer import VerticalPitch
 
-from xg.data import load_events
-from xg.plots import credit, shot_map
-from xg.shots import flip, shots_from_events
+from xg.plots import credit, zone_map
+from xg.shots import load_competition_shots, summarise
 
-FINAL = 3869685  # Argentina v France, FIFA World Cup final, 18 December 2022
-CLASICO = 69249  # Real Madrid v Barcelona, La Liga, 2 May 2009
-MESSI = "Lionel Andrés Messi Cuccittini"
-MBAPPE = "Kylian Mbappé Lottin"
+WORLD_CUP = 43  # competition_id
+SEASON_2022 = 106  # season_id
 
 
 def main() -> None:
-    final = shots_from_events(load_events(FINAL))
-    penalties = final[final["shot_type"] == "Penalty"]
-    print("Penalties in the final, taken from:")
-    print(penalties[["minute", "player", "x", "y", "statsbomb_xg"]].to_string(index=False))
+    print("Loading every shot of the 2022 World Cup...")
+    shots = load_competition_shots(WORLD_CUP, SEASON_2022)
+    print(f"{len(shots)} shots, {shots['goal'].sum()} goals: {shots['goal'].mean():.1%} went in")
+    print(summarise(shots, "shot_type").round(3).to_string())
 
-    argentina = final[final["team"] == "Argentina"]
-    france = flip(final[final["team"] == "France"])
-    print(f"Argentina's shots: x from {argentina['x'].min()} to {argentina['x'].max()}")
-    print(f"France's shots, flipped: x from {france['x'].min():.1f} to {france['x'].max():.1f}")
+    no_penalties = shots[shots["shot_type"] != "Penalty"]
+    print(
+        f"Without penalties: {len(no_penalties)} shots, {no_penalties['goal'].sum()} goals, "
+        f"{no_penalties['goal'].mean():.1%} went in, {no_penalties['statsbomb_xg'].sum():.1f} xG"
+    )
 
-    pitch = Pitch(pitch_type="statsbomb", line_zorder=1)
-    fig, ax = pitch.draw(figsize=(12, 8))
-    shot_map(pitch, ax, france, "darkblue", "France")
-    shot_map(pitch, ax, argentina, "skyblue", "Argentina")
-    ax.legend(loc="upper center", ncols=4, labelspacing=1.5, borderpad=1)
-    ax.set_title("World Cup final 2022: France attack left, Argentina attack right")
+    in_box = (no_penalties["x"] >= 102) & (no_penalties["y"] >= 18) & (no_penalties["y"] <= 62)
+    goals = no_penalties["goal"]
+    print(
+        f"Inside the penalty area: {in_box.mean():.0%} of shots, "
+        f"{goals[in_box].sum() / goals.sum():.0%} of goals"
+    )
+    print(summarise(no_penalties, "body_part").round(3).to_string())
+
+    teams = summarise(no_penalties, "team")
+    teams["goals_minus_xg"] = teams["goals"] - teams["xg"]
+    teams = teams.sort_values("goals_minus_xg")
+    columns = ["shots", "goals", "xg", "goals_minus_xg"]
+    print("Furthest below and above their xG (no penalties):")
+    print(teams[columns].head(3).round(2).to_string())
+    print(teams[columns].tail(3).round(2).to_string(header=False))
+
+    pitch = VerticalPitch(pitch_type="statsbomb", half=True, line_zorder=2)
+    fig, axes = pitch.draw(nrows=1, ncols=2, figsize=(12, 7))
+    zone_map(pitch, axes[0], no_penalties, "count")
+    axes[0].set_title("Where the shots came from (number of shots)")
+    zone_map(pitch, axes[1], no_penalties, "conversion")
+    axes[1].set_title("How many of them went in")
+    fig.suptitle(f"World Cup 2022: {len(no_penalties)} shots, penalties left out", fontsize=14)
     credit(fig)
 
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/04-final-shot-map.png", dpi=150)
-    print("Saved plots/04-final-shot-map.png")
-
-    clasico = shots_from_events(load_events(CLASICO))
-    performances = [
-        ("Messi, Real Madrid 2–6 Barcelona", clasico[clasico["player"] == MESSI], "crimson"),
-        ("Mbappé, Argentina 3–3 France", final[final["player"] == MBAPPE], "darkblue"),
-    ]
-
-    pitch = VerticalPitch(pitch_type="statsbomb", half=True, line_zorder=1)
-    fig, axes = pitch.draw(nrows=1, ncols=2, figsize=(12, 7))
-    for ax, (title, shots, colour) in zip(axes, performances):
-        goals, xg = shots["goal"].sum(), shots["statsbomb_xg"].sum()
-        print(f"{title}: {len(shots)} shots, {goals} goals, {xg:.2f} xG")
-        shot_map(pitch, ax, shots, colour)
-        ax.set_title(f"{title}\n{len(shots)} shots, {goals} goals, {xg:.2f} xG")
-    axes[0].legend(loc="lower left")
-    credit(fig)
-
-    fig.savefig("plots/04-two-performances.png", dpi=150)
-    print("Saved plots/04-two-performances.png")
+    fig.savefig("plots/05-world-cup-zones.png", dpi=150)
+    print("Saved plots/05-world-cup-zones.png")

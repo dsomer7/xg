@@ -1,6 +1,8 @@
 import pandas as pd
+import pytest
 
-from xg.shots import flip, goals_by_team, shots_from_events
+from xg import shots as shots_module
+from xg.shots import flip, goals_by_team, load_competition_shots, shots_from_events, summarise
 
 
 def shot(team: str, outcome: str, period: int = 1, location=(108.0, 40.0)) -> dict:
@@ -72,3 +74,41 @@ def test_flip_sends_a_shot_to_the_other_end_and_side():
 def test_flip_twice_changes_nothing():
     shots = pd.DataFrame({"x": [100.0, 115.5], "y": [30.0, 62.0]})
     pd.testing.assert_frame_equal(flip(flip(shots)), shots)
+    
+    
+def test_summarise_adds_up_each_group():
+    shots = pd.DataFrame(
+        {
+            "team": ["A", "A", "A", "B"],
+            "goal": [True, False, False, True],
+            "statsbomb_xg": [0.5, 0.1, 0.3, 0.2],
+        }
+    )
+    table = summarise(shots, "team")
+    assert list(table["shots"]) == [3, 1]
+    assert list(table["goals"]) == [1, 1]
+    assert table.loc["A", "xg"] == pytest.approx(0.9)
+    assert table.loc["A", "conversion"] == pytest.approx(1 / 3)
+    assert table.loc["A", "xg_per_shot"] == pytest.approx(0.3)
+
+
+def fake_competition(monkeypatch, home_score: int) -> None:
+    """One match, A v B, whose events hold one goal by A and whose official result is
+    `home_score`-0. Replaces load_matches and load_events, so nothing is downloaded."""
+    matches = pd.DataFrame(
+        {"match_id": [7], "home_team": ["A"], "away_team": ["B"], "home_score": [home_score], "away_score": [0]}
+    )
+    events = events_table([shot("A", "Goal"), other("Pass", "B")])
+    monkeypatch.setattr(shots_module, "load_matches", lambda competition_id, season_id: matches)
+    monkeypatch.setattr(shots_module, "load_events", lambda match_id: events)
+
+
+def test_load_competition_shots_collects_the_shots(monkeypatch):
+    fake_competition(monkeypatch, home_score=1)
+    assert len(load_competition_shots(1, 1)) == 1
+
+
+def test_load_competition_shots_rejects_a_wrong_score(monkeypatch):
+    fake_competition(monkeypatch, home_score=2)
+    with pytest.raises(ValueError, match="match 7"):
+        load_competition_shots(1, 1)
