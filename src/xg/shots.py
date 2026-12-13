@@ -3,6 +3,8 @@
 import pandas as pd 
 
 SHOOTOUT = 5   # the period number of a penalty shoot-out
+PITCH_LENGTH = 120   # StatsBomb's pitch, in its own units (about a yard)
+PITCH_WIDTH = 80
 
 
 def shots_from_events(events: pd.DataFrame) -> pd.DataFrame:
@@ -35,3 +37,8 @@ def goals_by_team(events: pd.DataFrame) -> dict[str, int]:
     own_goal = in_match["type_name"] == "Own Goal For"
     goals = in_match.loc[scored | own_goal, "team_name"]
     return {team: int((goals == team).sum()) for team in events["team_name"].unique()}
+
+
+def flip(shots: pd.DataFrame) -> pd.DataFrame:
+    """The same shots seen from the other end of the pitch: attacking right to left."""
+    return shots.assign(x=PITCH_LENGTH - shots["x"], y=PITCH_WIDTH - shots["y"])

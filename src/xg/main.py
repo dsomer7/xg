@@ -1,43 +1,55 @@
 from pathlib import Path
 
-import matplotlib.pyplot as plt
+from mplsoccer import Pitch, VerticalPitch
 
 from xg.data import load_events
-from xg.plots import credit, xg_race
-from xg.shots import goals_by_team, shots_from_events
+from xg.plots import credit, shot_map
+from xg.shots import flip, shots_from_events
 
 FINAL = 3869685  # Argentina v France, FIFA World Cup final, 18 December 2022
+CLASICO = 69249  # Real Madrid v Barcelona, La Liga, 2 May 2009
+MESSI = "Lionel Andrés Messi Cuccittini"
+MBAPPE = "Kylian Mbappé Lottin"
 
 
 def main() -> None:
-    events = load_events(FINAL)
-    print(f"{len(events)} events, {len(events.columns)} columns")
-    columns = ["period", "minute", "second", "type_name", "team_name", "player_name"]
-    print(events[columns].iloc[4:10].to_string())
+    final = shots_from_events(load_events(FINAL))
+    penalties = final[final["shot_type"] == "Penalty"]
+    print("Penalties in the final, taken from:")
+    print(penalties[["minute", "player", "x", "y", "statsbomb_xg"]].to_string(index=False))
 
-    periods = events.groupby("period")["clock"].agg(["min", "max"])
-    print("Periods (minutes played at their start and end):")
-    print(periods.round(1).to_string())
+    argentina = final[final["team"] == "Argentina"]
+    france = flip(final[final["team"] == "France"])
+    print(f"Argentina's shots: x from {argentina['x'].min()} to {argentina['x'].max()}")
+    print(f"France's shots, flipped: x from {france['x'].min():.1f} to {france['x'].max():.1f}")
 
-    shots = shots_from_events(events)
-    print(f"{len(shots)} shots during the match ({(events['type_name'] == 'Shot').sum()} with the shoot-out)")
-    print(shots["shot_type"].value_counts().to_string())
-    print(shots["outcome"].value_counts().to_string())
-
-    per_team = shots.groupby("team").agg(
-        shots=("goal", "size"), goals=("goal", "sum"), xg=("statsbomb_xg", "sum")
-    )
-    print(per_team.round(2).to_string())
-    print(f"Score from the events: {goals_by_team(events)}")
-
-    fig, ax = plt.subplots(figsize=(10, 5))
-    xg_race(ax, shots, {"Argentina": "skyblue", "France": "darkblue"}, end=periods.loc[4, "max"])
-    for start in periods.loc[2:4, "min"]:
-        ax.axvline(start, color="grey", linestyle=":", linewidth=1)
-    ax.set_title("Argentina 3–3 France, World Cup final 2022: the xG race")
+    pitch = Pitch(pitch_type="statsbomb", line_zorder=1)
+    fig, ax = pitch.draw(figsize=(12, 8))
+    shot_map(pitch, ax, france, "darkblue", "France")
+    shot_map(pitch, ax, argentina, "skyblue", "Argentina")
+    ax.legend(loc="upper center", ncols=4, labelspacing=1.5, borderpad=1)
+    ax.set_title("World Cup final 2022: France attack left, Argentina attack right")
     credit(fig)
-    fig.tight_layout()
 
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/03-final-xg-race.png", dpi=150)
-    print("Saved plots/03-final-xg-race.png")
+    fig.savefig("plots/04-final-shot-map.png", dpi=150)
+    print("Saved plots/04-final-shot-map.png")
+
+    clasico = shots_from_events(load_events(CLASICO))
+    performances = [
+        ("Messi, Real Madrid 2–6 Barcelona", clasico[clasico["player"] == MESSI], "crimson"),
+        ("Mbappé, Argentina 3–3 France", final[final["player"] == MBAPPE], "darkblue"),
+    ]
+
+    pitch = VerticalPitch(pitch_type="statsbomb", half=True, line_zorder=1)
+    fig, axes = pitch.draw(nrows=1, ncols=2, figsize=(12, 7))
+    for ax, (title, shots, colour) in zip(axes, performances):
+        goals, xg = shots["goal"].sum(), shots["statsbomb_xg"].sum()
+        print(f"{title}: {len(shots)} shots, {goals} goals, {xg:.2f} xG")
+        shot_map(pitch, ax, shots, colour)
+        ax.set_title(f"{title}\n{len(shots)} shots, {goals} goals, {xg:.2f} xG")
+    axes[0].legend(loc="lower left")
+    credit(fig)
+
+    fig.savefig("plots/04-two-performances.png", dpi=150)
+    print("Saved plots/04-two-performances.png")

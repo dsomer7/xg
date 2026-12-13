@@ -1,6 +1,6 @@
 import pandas as pd
 
-from xg.shots import goals_by_team, shots_from_events
+from xg.shots import flip, goals_by_team, shots_from_events
 
 
 def shot(team: str, outcome: str, period: int = 1, location=(108.0, 40.0)) -> dict:
@@ -61,3 +61,14 @@ def test_goals_by_team_gives_own_goals_to_the_other_team():
 def test_goals_by_team_ignores_the_shootout():
     events = events_table([shot("A", "Goal"), shot("B", "Goal", period=5)])
     assert goals_by_team(events) == {"A": 1, "B": 0}
+    
+    
+def test_flip_sends_a_shot_to_the_other_end_and_side():
+    flipped = flip(pd.DataFrame({"x": [108.0, 100.0], "y": [40.0, 30.0]}))
+    assert list(flipped["x"]) == [12.0, 20.0]
+    assert list(flipped["y"]) == [40.0, 50.0]
+
+
+def test_flip_twice_changes_nothing():
+    shots = pd.DataFrame({"x": [100.0, 115.5], "y": [30.0, 62.0]})
+    pd.testing.assert_frame_equal(flip(flip(shots)), shots)

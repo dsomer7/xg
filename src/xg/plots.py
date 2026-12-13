@@ -2,6 +2,7 @@
 
 import matplotlib.pyplot as plt 
 import pandas as pd 
+from mplsoccer import Pitch
 
 
 def credit(fig: plt.Figure) -> None:
@@ -32,3 +33,14 @@ def xg_race(ax: plt.Axes, shots: pd.DataFrame, colours: dict[str, str], end: flo
     ax.set_xlabel("Minutes played")
     ax.set_ylabel("Expected goals (StatsBomb)")
     ax.legend(loc="upper left")
+    
+    
+def shot_map(pitch: Pitch, ax: plt.Axes, shots: pd.DataFrame, colour: str, team: str = "") -> None:
+    """Each shot as a circle where it was taken: the bigger the cicle, the higher its xG.
+    Goals are filled in; everything else is an empty ring."""
+    goal = shots["goal"]
+    size = 40 + 900 * shots["statsbomb_xg"]
+    pitch.scatter(shots.loc[~goal, "x"], shots.loc[~goal, "y"], s=size[~goal], ax=ax,
+                  facecolors="none", edgecolors=colour, linewidths=2, label=f"{team} no goal".strip())
+    pitch.scatter(shots.loc[goal, "x"], shots.loc[goal, "y"], s=size[goal], ax=ax,
+                  color=colour, edgecolors="black", zorder=3, label=f"{team} goal".strip())    
