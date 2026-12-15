@@ -14,7 +14,12 @@ def log_loss(y, p) -> float:
     return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
 
 
-def fit_logistic(X: np.ndarray, y: np.ndarray, learning_rate: float = 1.0, steps: int = 500) -> tuple[np.ndarray, list[float]]:
+def fit_logistic(
+    X: np.ndarray, 
+    y: np.ndarray, 
+    learning_rate: float = 1.0, 
+    steps: int = 500
+) -> tuple[np.ndarray, list[float]]:
     """Fit P(goal) = sigmoid(w0 + w1 x1 + w2 x2 + ...) by gradient descent on the log loss.
     
     X has one row per shot and one column per feature. Returns the weights [w0, w1, w2, ...],

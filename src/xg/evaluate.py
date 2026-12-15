@@ -25,3 +25,14 @@ def calibration_table(y, p, groups: int = 10) -> pd.DataFrame:
     )
     table["error"] = np.sqrt(table["scored"] * (1 - table["scored"]) / table["shots"])
     return table
+
+
+def xg_by_situation(shots: pd.DataFrame, situations: dict[str, pd.Series], columns: list[str]) -> pd.DataFrame:
+    """One row per situation (a True/False column choosing some of the shots): how many shots, how many went in, and each xG column added up."""
+    rows = {}
+    for name, chosen in situations.items():
+        picked = shots[chosen]
+        rows[name] = {"shots": len(picked), "goals": picked["goal"].sum()}
+        for column in columns:
+            rows[name][column] = picked[column].sum()
+    return pd.DataFrame.from_dict(rows, orient="index")

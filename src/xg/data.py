@@ -15,7 +15,7 @@ CACHE_DIR = Path("data")
 
 
 def load_json(path: str, cache_dir: Path = CACHE_DIR) -> list:
-    """The open-data file at `path` (e.g. "events/3869685.json"), downloaded on first use."""
+    """The open-data file at 'path' (e.g. "events/3869685.json"), downloaded on first use."""
     local = cache_dir / path
     if not local.exists():
         response = requests.get(f"{DATA_URL}/{path}", timeout=60)
@@ -47,7 +47,7 @@ def load_matches(competition_id: int, season_id: int) -> pd.DataFrame:
 
 def load_events(match_id: int) -> pd.DataFrame:
     """One row per event of a match, in the order they happened, plus two columns of our own:
-    `match_id`, and `clock`, the minutes played since kick-off."""
+    'match_id', and 'clock', the minutes played since kick-off."""
     events = pd.json_normalize(load_json(f"events/{match_id}.json"), sep="_")
     events["match_id"] = match_id
     events["clock"] = match_clock(events)

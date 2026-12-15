@@ -30,9 +30,23 @@ def shots_from_events(events: pd.DataFrame) -> pd.DataFrame:
             "outcome": shots["shot_outcome_name"],
             "goal": shots["shot_outcome_name"] == "Goal",
             "statsbomb_xg": shots["shot_statsbomb_xg"],
+            "technique": shots["shot_technique_name"],
+            "play_pattern": shots["play_pattern_name"],
+            "first_time": flag(shots, "shot_first_time"),
+            "one_on_one": flag(shots, "shot_one_on_one"),
+            "open_goal": flag(shots, "shot_open_goal"),
+            "under_pressure": flag(shots, "under_pressure"),
         }
     ).reset_index(drop=True)
     
+    
+def flag(events: pd.DataFrame, column: str) -> pd.Series:
+    """A True/False column from one of StatsBomb's flags, which are only written when true:
+    missing means false. If no event in the match has the flag, the columns isn't there at all."""
+    if column not in events:
+        return pd.Series(False, index=events.index)
+    return events[column].eq(True)
+
     
 def goals_by_team(events: pd.DataFrame) -> dict[str, int]:
     """The score: goals from shots plus own goals, for each team. Shoot-outs don't count."""
@@ -86,7 +100,7 @@ MEN_TOURNAMENTS = {
     "AFCON 2023": (1267, 107),
 }
 
-SHOTS_VERSION = 1   # add one whenever shots_from_events changes, so old tables aren't used
+SHOTS_VERSION = 2   # add one whenever shots_from_events changes, so old tables aren't used
 SHOTS_DIR = CACHE_DIR / f"shots-v{SHOTS_VERSION}"
 
 

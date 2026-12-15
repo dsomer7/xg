@@ -1,7 +1,8 @@
 import numpy as np 
+import pandas as pd 
 import pytest
 
-from xg.evaluate import brier_score, calibration_table, scores
+from xg.evaluate import brier_score, calibration_table, scores, xg_by_situation
 
 
 def test_brier_score():
@@ -22,3 +23,13 @@ def test_calibration_table_groups_shots_by_their_xg():
     assert list(table["shots"]) == [10, 10]
     assert list(table["xg"]) == pytest.approx([0.1, 0.5])
     assert list(table["scored"]) == pytest.approx([0.1, 0.5])  # a perfectly calibrated "model"
+    
+    
+def test_xg_by_situation_adds_up_the_chosen_shots():
+    shots = pd.DataFrame({"goal": [True, False, False], "header": [True, True, False], "ours": [0.5, 0.25, 0.1]})
+    everything = pd.Series(True, index=shots.index)
+    table = xg_by_situation(shots, {"headers": shots["header"], "all": everything}, ["ours"])
+    assert table.loc["headers", "shots"] == 2
+    assert table.loc["headers", "goals"] == 1
+    assert table.loc["headers", "ours"] == pytest.approx(0.75)
+    assert table.loc["all", "ours"] == pytest.approx(0.85)

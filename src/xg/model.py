@@ -29,3 +29,12 @@ def fit_model(shots: pd.DataFrame, features: list[str]) -> LogisticRegression:
 def predict_xg(model: LogisticRegression, shots: pd.DataFrame) -> np.ndarray:
     """Each shot's chance of being a goal, from the features the model was trained on."""
     return model.predict_proba(shots[model.feature_names_in_])[:,1]
+
+
+def match_xg(
+    model: LogisticRegression, 
+    shots: pd.DataFrame, 
+    penalty_xg: float
+) -> np.ndarray:
+    """Xg for every shot of a match, penalties included: the model's for every shot, and 'penalty_xg' for each penalty."""
+    return np.where(shots["shot_type"] == "Penalty", penalty_xg, predict_xg(model, shots))

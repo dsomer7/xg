@@ -6,8 +6,9 @@ from xg.shots import (flip, goals_by_team, load_competition_shots,
                       load_shots, shots_from_events, summarise)
 
 
-def shot(team: str, outcome: str, period: int = 1, location=(108.0, 40.0)) -> dict:
-    """A shot event shaped like StatsBomb's JSON, with only the fields we use."""
+def shot(team: str, outcome: str, period: int = 1, location=(108.0, 40.0), **flags) -> dict:
+    """A shot event shaped like StatsBomb's JSON, with only the fields we use.
+    Flags such as one_on_one=True go into the shot's own block."""
     return {
         "id": "a-shot",
         "period": period,
@@ -16,11 +17,14 @@ def shot(team: str, outcome: str, period: int = 1, location=(108.0, 40.0)) -> di
         "team": {"name": team},
         "player": {"name": "Someone"},
         "location": list(location),
+        "play_pattern": {"name": "Regular Play"},
         "shot": {
             "type": {"name": "Open Play"},
             "body_part": {"name": "Right Foot"},
             "outcome": {"name": outcome},
             "statsbomb_xg": 0.1,
+            "technique": {"name": "Normal"},
+            **flags,
         },
     }
 
@@ -54,6 +58,13 @@ def test_shots_from_events_leaves_out_the_shootout():
 def test_goal_is_true_only_for_goals():
     events = events_table([shot("A", "Goal"), shot("A", "Post"), shot("A", "Saved")])
     assert list(shots_from_events(events)["goal"]) == [True, False, False]
+
+
+def test_flags_are_false_when_missing():
+    events = events_table([shot("A", "Goal", one_on_one=True), shot("A", "Saved")])
+    shots = shots_from_events(events)
+    assert list(shots["one_on_one"]) == [True, False]
+    assert list(shots["open_goal"]) == [False, False]  # no shot has this flag: no column at all
 
 
 def test_goals_by_team_gives_own_goals_to_the_other_team():
@@ -95,7 +106,7 @@ def test_summarise_adds_up_each_group():
 
 def fake_competition(monkeypatch, home_score: int) -> None:
     """One match, A v B, whose events hold one goal by A and whose official result is
-    `home_score`-0. Replaces load_matches and load_events, so nothing is downloaded."""
+    'home_score'-0. Replaces load_matches and load_events, so nothing is downloaded."""
     matches = pd.DataFrame(
         {"match_id": [7], "home_team": ["A"], "away_team": ["B"], "home_score": [home_score], "away_score": [0]}
     )
