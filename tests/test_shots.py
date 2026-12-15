@@ -2,7 +2,8 @@ import pandas as pd
 import pytest
 
 from xg import shots as shots_module
-from xg.shots import flip, goals_by_team, load_competition_shots, shots_from_events, summarise
+from xg.shots import (flip, goals_by_team, load_competition_shots, 
+                      load_shots, shots_from_events, summarise)
 
 
 def shot(team: str, outcome: str, period: int = 1, location=(108.0, 40.0)) -> dict:
@@ -112,3 +113,22 @@ def test_load_competition_shots_rejects_a_wrong_score(monkeypatch):
     fake_competition(monkeypatch, home_score=2)
     with pytest.raises(ValueError, match="match 7"):
         load_competition_shots(1, 1)
+        
+        
+def test_load_shots_works_each_season_out_once(tmp_path, monkeypatch):
+    calls = []
+    
+    def fake_load(competition_id, season_id):
+        calls.append((competition_id, season_id))
+        return pd.DataFrame({"match_id": [competition_id], "goal": [True]})
+    
+    monkeypatch.setattr(shots_module, "load_competition_shots", fake_load)
+    tournaments = {"Cup A": (1, 10), "Cup B": (2, 20)}
+    
+    first = load_shots(tournaments, tmp_path)
+    second = load_shots(tournaments, tmp_path)
+    
+    pd.testing.assert_frame_equal(first, second)
+    assert calls == [(1, 10), (2, 20)]
+    assert list(first["tournament"]) == ["Cup A", "Cup B"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["1-10.pkl", "2-20.pkl"]

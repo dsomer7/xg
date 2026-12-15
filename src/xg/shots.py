@@ -1,8 +1,10 @@
 """Shots: the events an xG model learns from."""
 
+from pathlib import Path
+
 import pandas as pd 
 
-from xg.data import load_events, load_matches
+from xg.data import CACHE_DIR, load_events, load_matches
 
 SHOOTOUT = 5   # the period number of a penalty shoot-out
 PITCH_LENGTH = 120   # StatsBomb's pitch, in its own units (about a yard)
@@ -72,3 +74,37 @@ def load_competition_shots(competition_id: int, season_id: int) -> pd.DataFrame:
         shots.append(shots_from_events(events))
     print()
     return pd.concat(shots, ignore_index=True)
+
+
+# The six men's international tournaments with every match: name -> (competition_id, season_id)
+MEN_TOURNAMENTS = {
+    "World Cup 2018": (43, 3),
+    "World Cup 2022" : (43, 106),
+    "Euro 2020": (55, 43),
+    "Euro 2024": (55, 282),
+    "Copa América 2024": (223, 282),
+    "AFCON 2023": (1267, 107),
+}
+
+SHOTS_VERSION = 1   # add one whenever shots_from_events changes, so old tables aren't used
+SHOTS_DIR = CACHE_DIR / f"shots-v{SHOTS_VERSION}"
+
+
+def load_shots(tournaments: dict[str, tuple[int, int]], cache_dir: Path = SHOTS_DIR) -> pd.DataFrame:
+    """Every shot of several competition seasons, with a 'tournament' column naming each.
+    
+    Each season's shots are worked out from its events once, then kept in 'cache_dir'
+    """
+    tables = []
+    for name, (competition_id, season_id) in tournaments.items():
+        local = cache_dir / f"{competition_id}-{season_id}.pkl"
+        if not local.exists():
+            print(f"Loading every shot of {name}...")
+            shots = load_competition_shots(competition_id, season_id)
+            local.parent.mkdir(parents=True, exist_ok=True)
+            partial = local.with_suffix(".part")
+            shots.to_pickle(partial)
+            partial.replace(local)
+        tables.append(pd.read_pickle(local).assign(tournament=name))
+    return pd.concat(tables, ignore_index=True)
+    

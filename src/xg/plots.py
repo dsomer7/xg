@@ -6,6 +6,8 @@ import pandas as pd
 from matplotlib.ticker import PercentFormatter
 from mplsoccer import Pitch, VerticalPitch
 
+from xg.features import add_features
+from xg.model import predict_xg
 from xg.shots import summarise
 
 
@@ -87,3 +89,18 @@ def conversion_curve(ax: plt.Axes, shots: pd.DataFrame, column: str, label: str)
     ax.set_ylim(bottom=0)
     ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
     ax.legend()
+    
+    
+XG_LEVELS = [0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 1]
+
+
+def xg_map(ax: plt.Axes, model) -> None:
+    """The model's xG for a shot from every point of the attacking half, on a VerticalPitch:
+    coloured bands, with a contour line at the edge of each."""
+    x, y = np.meshgrid(np.linspace(60, 120, 241), np.linspace(0, 80, 321))
+    grid = add_features(pd.DataFrame({"x": x.ravel(), "y": y.ravel()}))
+    xg = predict_xg(model, grid).reshape(x.shape)
+    # On a VerticalPitch the horizontal axis is y and the vertical is x
+    ax.contourf(y, x, xg, levels=XG_LEVELS, cmap="Greens", zorder=1)
+    lines = ax.contour(y, x, xg, levels=XG_LEVELS[1:-1], colors="black", linewidths=0.8, zorder=1)
+    ax.clabel(lines, fmt=lambda level: f"{level:.0%}", fontsize=9)
