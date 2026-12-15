@@ -104,3 +104,14 @@ def xg_map(ax: plt.Axes, model) -> None:
     ax.contourf(y, x, xg, levels=XG_LEVELS, cmap="Greens", zorder=1)
     lines = ax.contour(y, x, xg, levels=XG_LEVELS[1:-1], colors="black", linewidths=0.8, zorder=1)
     ax.clabel(lines, fmt=lambda level: f"{level:.0%}", fontsize=9)
+    
+    
+def calibration_curve(ax: plt.Axes, table: pd.DataFrame, label: str, colour: str) -> None:
+    """A calibration table from evaluate.calibration_table: the share scored against the average
+    xG, group by group. A well-calibrated model's dots lie on the diagonal."""
+    ax.errorbar(table["xg"], table["scored"], yerr=table["error"], fmt="o-", capsize=3,
+                color=colour, label=label)
+    ax.set_xlabel("Average xG of the group")
+    ax.set_ylabel("Share of the group's shots that went in")
+    ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
