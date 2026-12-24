@@ -1,7 +1,9 @@
+import numpy as np
 import pandas as pd
 import pytest
 
-from xg.networks import centralities, first_changes, hub_chances, links, pass_graph, positions
+from xg.networks import (centralisation, centralities, compare_teams, density, first_changes,
+                         hub_chances, links, pass_graph, positions, team_share)
 
 
 def passes_table(pairs: list[tuple[str, str]]) -> pd.DataFrame:
@@ -69,3 +71,27 @@ def test_a_clear_hub_stays_the_hub_when_the_passes_are_redrawn():
     chances = hub_chances(star(passes_each=10), samples=20)
     assert chances.loc["Ann", "betweenness"] == 1
     assert chances.sum().tolist() == pytest.approx([1] * 5)
+
+
+def test_density_counts_the_directions_used():
+    assert density(np.array([0, 0, 1]), np.array([1, 1, 0])) == pytest.approx(2 / 110)
+
+
+def test_centralisation_goes_from_a_ring_to_a_star():
+    everyone = np.arange(11)
+    assert centralisation(everyone, (everyone + 1) % 11) == 0
+    assert centralisation(np.zeros(10, dtype=int), np.arange(1, 11)) == pytest.approx(1)
+
+
+def test_compare_teams_leaves_out_teams_with_too_few_passes():
+    passes = pd.concat([star(passes_each=10).assign(team="A"), star(passes_each=1).assign(team="B")])
+    table = compare_teams(passes.assign(match_id=1, minutes=45.0))
+    assert list(table["team"]) == ["A"]
+    assert table.loc[0, "per_90"] == 120
+    assert table.loc[0, "fair_centralisation"] > 0.9
+
+
+def test_team_share_is_one_when_teams_never_change():
+    table = pd.DataFrame({"team": ["A", "A", "B", "B"], "same": [1, 1, 5, 5], "mixed": [1, 5, 1, 5]})
+    assert team_share(table, "same") == 1
+    assert team_share(table, "mixed") <= 0

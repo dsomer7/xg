@@ -78,3 +78,13 @@ def importance(
                 shuffled[columns] = unseen[columns].iloc[rng.permutation(len(unseen))].to_numpy()
                 rises[name].append(log_loss(unseen["goal"], predict_xg(model, shuffled)) - intact)
     return pd.Series({name: float(np.mean(rise)) for name, rise in rises.items()})
+
+
+def mean_interval(values, samples: int = 2000, seed: int = 0) -> tuple[float, float, float]:
+    """The mean of 'values' (one per match), and a 95% interval for it from drawing whole matches at
+    random, again and again."""
+    values = np.asarray(values, dtype=float)
+    rng = np.random.default_rng(seed)
+    means = values[rng.integers(len(values), size=(samples, len(values)))].mean(axis=1)
+    low, high = np.quantile(means, [0.025, 0.975])
+    return float(values.mean()), float(low), float(high)

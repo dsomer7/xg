@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd 
 
-from xg.data import CACHE_DIR, load_events, load_matches
+from xg.data import CACHE_DIR, cached_table, load_events, load_matches
 
 SHOOTOUT = 5   # the period number of a penalty shoot-out
 PITCH_LENGTH = 120   # StatsBomb's pitch, in its own units (about a yard)
@@ -127,19 +127,15 @@ SHOTS_DIR = CACHE_DIR / f"shots-v{SHOTS_VERSION}"
 
 def load_shots(tournaments: dict[str, tuple[int, int]], cache_dir: Path = SHOTS_DIR) -> pd.DataFrame:
     """Every shot of several competition seasons, with a 'tournament' column naming each.
-    
+
     Each season's shots are worked out from its events once, then kept in 'cache_dir'
     """
     tables = []
     for name, (competition_id, season_id) in tournaments.items():
-        local = cache_dir / f"{competition_id}-{season_id}.pkl"
-        if not local.exists():
+        def make() -> pd.DataFrame:
             print(f"Loading every shot of {name}...")
-            shots = load_competition_shots(competition_id, season_id)
-            local.parent.mkdir(parents=True, exist_ok=True)
-            partial = local.with_suffix(".part")
-            shots.to_pickle(partial)
-            partial.replace(local)
-        tables.append(pd.read_pickle(local).assign(tournament=name))
+            return load_competition_shots(competition_id, season_id)
+
+        shots = cached_table(cache_dir / f"{competition_id}-{season_id}.pkl", make)
+        tables.append(shots.assign(tournament=name))
     return pd.concat(tables, ignore_index=True)
-    

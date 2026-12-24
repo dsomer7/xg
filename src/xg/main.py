@@ -3,64 +3,87 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.ticker import PercentFormatter
+from mplsoccer import Pitch
 
-from xg.data import load_events, load_matches, load_nicknames
-from xg.networks import centralities, hub_chances, opening_passes, pass_graph
-from xg.plots import credit
+from xg.data import load_nicknames
+from xg.evaluate import mean_interval
+from xg.networks import compare_teams, links, load_openings, positions, team_share
+from xg.plots import credit, passing_network
 
-FINAL = 3869685   # Argentina 3-3 France, 18 December 2022
-COLOURS = {"Argentina": "deepskyblue", "France": "royalblue"}
+# Two networks to draw: title -> (match, team, colour)
+NETWORKS = {
+    "Spain, against Morocco, World Cup 2022": (3869220, "Spain", "firebrick"),
+    "Barcelona, against Real Madrid (6-2), May 2009": (69249, "Barcelona", "mediumblue"),
+}
+LABELLED = ["Spain", "Ecuador", "Belgium", "Germany", "Argentina", "Morocco", "Iran"]
 
 
 def main() -> None:
-    passes = opening_passes(load_events(FINAL))
-    names = load_nicknames(FINAL)
-    tables, chances = {}, {}
-    for team in COLOURS:
-        eleven = passes[passes["team"] == team]
-        table = centralities(pass_graph(eleven)).rename(names)
-        tables[team] = table.sort_values("pagerank", ascending=False)
-        chances[team] = hub_chances(eleven).rename(names)
-        print(f"\n{team}, {len(eleven)} passes:")
-        print(tables[team].round(3).to_string())
-        print("How often each player comes first when the passes are redrawn:")
-        often = chances[team][chances[team].max(axis=1) >= 0.1]
-        print(often.sort_values("pagerank", ascending=False).round(2).to_string())
+    openings = {"World Cup 2022": load_openings(43, 106), "La Liga 2008/09": load_openings(11, 41)}
+    world_cup = compare_teams(openings["World Cup 2022"])
+    print(f"World Cup 2022: {len(world_cup)} networks with at least 50 passes")
+    columns = ["per_90", "density", "fair_density", "centralisation", "fair_centralisation"]
+    print(pd.DataFrame({
+        "correlation with passes": world_cup[columns].corrwith(world_cup["passes"], method="spearman"),
+        "between teams": {column: team_share(world_cup, column) for column in columns},
+    }).round(2).to_string())
+    teams = world_cup.groupby("team")[columns].mean().assign(matches=world_cup.groupby("team").size())
+    teams = teams.sort_values("per_90", ascending=False)
+    print("\nThe teams that passed most, and least:")
+    print(pd.concat([teams.head(6), teams.tail(4)]).round(3).to_string())
+    print("\nThe most centralised:")
+    print(teams.sort_values("fair_centralisation", ascending=False).head(5).round(3).to_string())
 
-    print("\nArgentina's first in each measure, match by match:")
-    matches = load_matches(43, 106)
-    rows = []
-    for match in matches[(matches["home_team"] == "Argentina") | (matches["away_team"] == "Argentina")].itertuples():
-        opening = opening_passes(load_events(match.match_id))
-        eleven = opening[opening["team"] == "Argentina"]
-        first = centralities(pass_graph(eleven)).idxmax().map(load_nicknames(match.match_id))
-        opponent = match.away_team if match.home_team == "Argentina" else match.home_team
-        rows.append({"against": opponent, "passes": len(eleven), **first[["received", "betweenness", "pagerank"]]})
-    print(pd.DataFrame(rows).to_string(index=False))
+    la_liga = compare_teams(openings["La Liga 2008/09"])
+    la_liga["side"] = (la_liga["team"] == "Barcelona").map({True: "Barcelona", False: "opponents"})
+    print("\nBarcelona 2008/09 and their opponents:")
+    print(la_liga.groupby("side")[["passes", *columns]].mean().round(3).to_string())
+    for column in columns:
+        both = la_liga.pivot(index="match_id", columns="side", values=column).dropna()
+        mean, low, high = mean_interval(both["Barcelona"] - both["opponents"])
+        print(f"  {column}: Barcelona {mean:+.3f} ({low:+.3f} to {high:+.3f}), {len(both)} matches")
+    barcelona = openings["La Liga 2008/09"].query("team == 'Barcelona'")
+    touches = pd.concat([barcelona[["match_id", "player"]],
+                         barcelona[["match_id", "recipient"]].rename(columns={"recipient": "player"})])
+    most = touches.groupby("match_id")["player"].agg(lambda players: players.value_counts().idxmax())
+    print("Most touches in Barcelona's network, matches:")
+    print(most.value_counts().head(4).to_string(header=False))
 
-    fig, axes = plt.subplots(1, 3, figsize=(19, 6.5), width_ratios=[1.2, 1, 1.2])
-    argentina = tables["Argentina"]
-    (argentina / argentina.sum()).iloc[::-1].drop(columns="given").plot.barh(ax=axes[0], width=0.8)
-    axes[0].set_title("Argentina: each player's share of each measure")
-    for team, colour in COLOURS.items():
-        table = tables[team]
-        axes[1].scatter(table["received"] / table["received"].sum(), table["pagerank"], color=colour,
-                        edgecolors="black", s=60, label=team)
-    axes[1].plot([0, 0.15], [0, 0.15], color="grey", linestyle="--")
-    axes[1].set_xlabel("Share of the team's passes received")
-    axes[1].set_ylabel("PageRank")
-    axes[1].legend()
-    axes[1].set_title("PageRank is nearly a count of passes received")
-    order = [player for player in argentina.index if player in chances["Argentina"].index]
-    chances["Argentina"].loc[order[::-1]].drop(columns="given").plot.barh(ax=axes[2], width=0.8, legend=False)
-    axes[2].set_title("Argentina: how often each comes first, passes redrawn")
-    for ax in axes:
-        ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-    axes[1].yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-    fig.suptitle("Who was the hub? The 2022 World Cup final, up to each team's first change", fontsize=15)
+    fig, axes = plt.subplots(2, 2, figsize=(17, 13))
+    for column, colour, label in [("density", "tab:grey", "all its passes"),
+                                  ("fair_density", "tab:green", "50 of its passes")]:
+        axes[0, 0].scatter(world_cup["passes"], world_cup[column], color=colour, s=25, label=label)
+    axes[0, 0].set_xlabel("Completed passes before the first change")
+    axes[0, 0].set_ylabel("Density")
+    axes[0, 0].yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+    axes[0, 0].legend()
+    axes[0, 0].set_title("World Cup 2022: density mostly counts passes")
+
+    axes[0, 1].scatter(world_cup["per_90"], world_cup["fair_centralisation"], color="silver", s=20,
+                       label="one match")
+    axes[0, 1].scatter(teams["per_90"], teams["fair_centralisation"], color="tab:blue",
+                       edgecolors="black", label="a team's average")
+    for team in LABELLED:
+        axes[0, 1].annotate(team, teams.loc[team, ["per_90", "fair_centralisation"]], xytext=(6, 4),
+                            textcoords="offset points")
+    axes[0, 1].set_xlabel("Completed passes per 90 minutes")
+    axes[0, 1].set_ylabel("Centralisation (50 passes each)")
+    axes[0, 1].legend(loc="lower right")
+    axes[0, 1].set_title("World Cup 2022, team by team")
+
+    pitch = Pitch(pitch_type="statsbomb", line_zorder=1)
+    everything = pd.concat(openings.values())
+    for ax, (title, (match_id, team, colour)) in zip(axes[1], NETWORKS.items()):
+        eleven = everything[(everything["match_id"] == match_id) & (everything["team"] == team)]
+        minutes = eleven["minutes"].iloc[0]
+        pitch.draw(ax=ax)
+        passing_network(pitch, ax, positions(eleven), links(eleven), minutes,
+                        load_nicknames(match_id), colour, fewest=10, width=0.25)
+        ax.set_title(f"{title}: {len(eleven)} passes in {minutes:.0f} minutes")
+    fig.suptitle("Comparing teams by their passing networks", fontsize=16)
     credit(fig)
     fig.tight_layout()
 
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/19-centrality.png", dpi=150)
-    print("Saved plots/19-centrality.png")
+    fig.savefig("plots/20-teams.png", dpi=150)
+    print("Saved plots/20-teams.png")

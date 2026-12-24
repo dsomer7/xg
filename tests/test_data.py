@@ -3,7 +3,7 @@ import pytest
 import requests
 
 from xg import data
-from xg.data import load_json, load_nicknames, match_clock
+from xg.data import cached_table, load_json, load_nicknames, match_clock
 
 
 class FakeResponse:
@@ -68,3 +68,16 @@ def test_load_nicknames_falls_back_to_the_full_name(monkeypatch):
     assert load_nicknames(1) == {
         "Lionel Andrés Messi Cuccittini": "Lionel Messi", "Hugo Lloris": "Hugo Lloris"
     }
+
+
+def test_cached_table_is_made_only_once(tmp_path):
+    calls = []
+
+    def make() -> pd.DataFrame:
+        calls.append("made")
+        return pd.DataFrame({"passes": [3, 4]})
+
+    first = cached_table(tmp_path / "new" / "table.pkl", make)
+    second = cached_table(tmp_path / "new" / "table.pkl", make)
+    pd.testing.assert_frame_equal(first, second)
+    assert calls == ["made"]

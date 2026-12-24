@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd 
 import pytest
 
-from xg.evaluate import (brier_score, calibration_table, importance, improvement, scores,
-                         xg_by_situation)
+from xg.evaluate import (brier_score, calibration_table, importance, improvement, mean_interval,
+                         scores, xg_by_situation)
 from xg.logistic import log_loss
 from xg.model import fit_model
 
@@ -65,3 +65,9 @@ def test_importance_finds_the_column_that_matters():
     rises = importance(shots, features, fit_model, {name: [name] for name in features})
     assert rises["distance"] > 0.05
     assert abs(rises["shirt_number"]) < 0.005
+
+
+def test_mean_interval_goes_around_the_mean():
+    mean, low, high = mean_interval([1, 2, 3, 4])
+    assert low < mean == 2.5 < high
+    assert mean_interval([2, 2, 2]) == (2, 2, 2)

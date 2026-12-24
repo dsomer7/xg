@@ -1,6 +1,7 @@
 """Reading StatsBomb open data, with a local cache so each file is downloaded only once."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import pandas as pd 
@@ -25,6 +26,18 @@ def load_json(path: str, cache_dir: Path = CACHE_DIR) -> list:
         partial.write_bytes(response.content)
         partial.replace(local)
     return json.loads(local.read_bytes())
+
+
+def cached_table(local: Path, make: Callable[[], pd.DataFrame]) -> pd.DataFrame:
+    """The table saved in the file 'local'. The first time there's no file yet: 'make' works the
+    table out, and it's saved for the next time."""
+    if not local.exists():
+        table = make()
+        local.parent.mkdir(parents=True, exist_ok=True)
+        partial = local.with_suffix(".part")
+        table.to_pickle(partial)
+        partial.replace(local)
+    return pd.read_pickle(local)
 
 
 def load_competitions() -> pd.DataFrame:
