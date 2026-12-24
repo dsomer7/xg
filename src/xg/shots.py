@@ -36,6 +36,7 @@ def shots_from_events(events: pd.DataFrame) -> pd.DataFrame:
             "one_on_one": flag(shots, "shot_one_on_one"),
             "open_goal": flag(shots, "shot_open_goal"),
             "under_pressure": flag(shots, "under_pressure"),
+            "freeze_frame": shots["shot_freeze_frame"],
         }
     ).reset_index(drop=True)
     
@@ -100,7 +101,7 @@ MEN_TOURNAMENTS = {
     "AFCON 2023": (1267, 107),
 }
 
-SHOTS_VERSION = 2   # add one whenever shots_from_events changes, so old tables aren't used
+SHOTS_VERSION = 3   # add one whenever shots_from_events changes, so old tables aren't used
 SHOTS_DIR = CACHE_DIR / f"shots-v{SHOTS_VERSION}"
 
 

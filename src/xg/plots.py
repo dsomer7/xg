@@ -160,3 +160,26 @@ def scoreline_grid(
                                edgecolor="black", linewidth=2))
     ax.set_xlabel(f"{away} goals")
     ax.set_ylabel(f"{home} goals")
+
+
+def freeze_frame(
+    pitch: Pitch,
+    ax: plt.Axes,
+    shot: pd.Series,
+    players: pd.DataFrame
+) -> None:
+    """One shot at the moment it was struck: the ball, the triangle from it to the two posts, and
+    everyone in 'players' (rows of freeze.players_in_frames) who belongs to this shot."""
+    frame = players[players["id"] == shot["id"]]
+    keeper = frame["goalkeeper"] & ~frame["teammate"]
+    groups = [
+        ("teammates", frame["teammate"], "tab:blue", "o"),
+        ("opponents", ~frame["teammate"] & ~keeper, "tab:red", "o"),
+        ("goalkeeper", keeper, "tab:orange", "s"),
+    ]
+    pitch.goal_angle(shot["x"], shot["y"], ax=ax, color="gold", alpha=0.4, zorder=1)
+    for label, chosen, colour, marker in groups:
+        pitch.scatter(frame.loc[chosen, "x"], frame.loc[chosen, "y"], ax=ax, s=110, color=colour,
+                      marker=marker, edgecolors="black", zorder=3, label=label)
+    pitch.scatter(shot["x"], shot["y"], ax=ax, s=170, marker="*", color="white", edgecolors="black",
+                  zorder=4, label="the shot")

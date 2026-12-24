@@ -24,6 +24,7 @@ def shot(team: str, outcome: str, period: int = 1, location=(108.0, 40.0), **fla
             "outcome": {"name": outcome},
             "statsbomb_xg": 0.1,
             "technique": {"name": "Normal"},
+            "freeze_frame": [],
             **flags,
         },
     }
