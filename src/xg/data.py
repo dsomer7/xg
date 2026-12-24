@@ -11,20 +11,30 @@ import requests
 DATA_URL = (
     "https://raw.githubusercontent.com/statsbomb/open-data/4b73468fc5b0f1950f9f66fada70ad3a4f9327cb/data"
 )
+LOGO_URL = DATA_URL.removesuffix("data") + "img/SB - Icon Lockup - Colour positive.png"
 CACHE_DIR = Path("data")
 
 
-def load_json(path: str, cache_dir: Path = CACHE_DIR) -> list:
-    """The open-data file at 'path' (e.g. "events/3869685.json"), downloaded on first use."""
-    local = cache_dir / path
+def download(url: str, local: Path) -> Path:
+    """The file at 'url', saved as 'local' the first time. Afterwards it's only looked up."""
     if not local.exists():
-        response = requests.get(f"{DATA_URL}/{path}", timeout=60)
+        response = requests.get(url, timeout=60)
         response.raise_for_status()
         local.parent.mkdir(parents=True, exist_ok=True)
         partial = local.with_suffix(".part")
         partial.write_bytes(response.content)
         partial.replace(local)
-    return json.loads(local.read_bytes())
+    return local
+
+
+def load_json(path: str, cache_dir: Path = CACHE_DIR) -> list:
+    """The open-data file at 'path' (e.g. "events/3869685.json"), downloaded on first use."""
+    return json.loads(download(f"{DATA_URL}/{path}", cache_dir / path).read_bytes())
+
+
+def logo_file(cache_dir: Path = CACHE_DIR) -> Path:
+    """StatsBomb's logo, which has to be on everything published from their data."""
+    return download(LOGO_URL, cache_dir / "statsbomb-logo.png")
 
 
 def cached_table(local: Path, make: Callable[[], pd.DataFrame]) -> pd.DataFrame:

@@ -6,14 +6,22 @@ import pandas as pd
 from matplotlib.ticker import PercentFormatter
 from mplsoccer import Pitch, VerticalPitch
 
+from xg.data import logo_file
 from xg.features import add_features
 from xg.model import predict_xg
 from xg.shots import official_minute, summarise
 
 
 def credit(fig: plt.Figure) -> None:
-    """StatsBomb asks everyone who publishes their data to name them as the source."""
-    fig.text(0.98, 0.01, "Data: StatsBomb open data", ha="right", fontsize=8)
+    """The source of the data, in words and with StatsBomb's logo: their terms ask for both."""
+    logo = plt.imread(logo_file())[::8, ::8]  # it's nearly 6000 pixels wide: every eighth will do
+    page_width, page_height = fig.get_size_inches()
+    width = 1.3 / page_width  # 1.3 inches on any page
+    height = width * page_width / page_height * logo.shape[0] / logo.shape[1]
+    ax = fig.add_axes((0.98 - width, 0.006, width, height))
+    ax.imshow(logo)
+    ax.axis("off")
+    fig.text(0.975 - width, 0.01, "Data: StatsBomb open data", ha="right", fontsize=8)
 
 
 def xg_race(

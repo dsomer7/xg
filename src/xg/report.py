@@ -202,9 +202,11 @@ def player_report(
     ax.set_title("Goals and xG, match by match, without penalties", fontsize=13)
 
     ax = fig.add_axes((0.2, 0.06, 0.77, 0.38))
-    per_90_bars(ax, season_table(squad), names, player, colour)
+    most = squad.groupby("player")["minutes"].sum().max()
+    least = min(900, int(most / 2))  # nobody plays 900 minutes in a tournament
+    per_90_bars(ax, season_table(squad, least), names, player, colour)
     ax.set_title(
-        f"{team}'s players with at least 900 minutes: xG (bars) and goals (diamonds) per 90", fontsize=13
+        f"{team}'s players with at least {least} minutes: xG (bars) and goals (diamonds) per 90", fontsize=13
     )
     fig.text(0.02, 0.01, note, fontsize=8)
     credit(fig)
