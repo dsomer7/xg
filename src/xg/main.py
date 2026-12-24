@@ -4,62 +4,83 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from xg.evaluate import scores
-from xg.features import add_features, add_player_features
+from xg.evaluate import improvement, scores, xg_by_situation
+from xg.features import FEATURES, LOCATION, PLAYERS, add_features, add_player_features
 from xg.freeze import players_in_frames
 from xg.model import cross_validated_xg, fit_model, split_by_match
-from xg.plots import credit, goals_and_xg
+from xg.plots import credit, improvement_plot, situation_bars
 from xg.shots import MEN_TOURNAMENTS, load_shots
 
-LOCATION = ["distance", "angle"]
-PLAYERS = ["defenders_in_cone", "nearest_defender", "keeper_in_cone", "keeper_off_line"]
+CANDIDATES = ["body_part", "assist", "shot_type", "play_pattern", "first_time", "under_pressure"]
 
 
 def main() -> None:
     shots = load_shots(MEN_TOURNAMENTS)
     shots = add_features(shots[shots["shot_type"] != "Penalty"])
     shots = add_player_features(shots, players_in_frames(shots))
-    print("Missing values:", shots[PLAYERS].isna().sum().to_dict())
-
     train, _ = split_by_match(shots)  # the test set stays shut until lesson 15
-    print(f"Training: {train['match_id'].nunique()} matches, {len(train)} shots, "
-          f"{train['goal'].sum()} goals")
+    goal, matches = train["goal"], train["match_id"]
 
-    xg = {"base rate": np.full(len(train), train["goal"].mean())}
-    for number in range(len(PLAYERS) + 1):
-        features = LOCATION + PLAYERS[:number]
-        name = f"+ {features[-1]}" if number else "distance + angle"
-        xg[name] = cross_validated_xg(train, features)
-    xg["StatsBomb"] = train["statsbomb_xg"].to_numpy()
-    table = pd.DataFrame({name: scores(train["goal"], p) for name, p in xg.items()}).T
+    assists = train.groupby("assist").agg(shots=("goal", "size"), goals=("goal", "sum"),
+                                          conversion=("goal", "mean"), distance=("distance", "mean"))
+    print(assists.sort_values("conversion", ascending=False).round(3).to_string())
+
+    before = cross_validated_xg(train, LOCATION + PLAYERS)
+    rows = {}
+    for candidate in CANDIDATES:
+        after = cross_validated_xg(train, LOCATION + PLAYERS + [candidate])
+        rows[candidate] = improvement(goal, before, after, matches)
+    ours = cross_validated_xg(train, FEATURES)
+    rows["body_part + assist"] = improvement(goal, before, ours, matches)
+    gains = pd.DataFrame.from_dict(rows, orient="index", columns=["gain", "low", "high"])
+    print("Log loss saved by adding to distance, angle and the players:")
+    print(gains.round(4).to_string())
+
+    location = cross_validated_xg(train, LOCATION)
+    xg = {"base rate": np.full(len(train), goal.mean()), "distance + angle": location,
+          "+ players": before, "+ body part, assist": ours,
+          "StatsBomb": train["statsbomb_xg"].to_numpy()}
+    table = pd.DataFrame({name: scores(goal, p) for name, p in xg.items()}).T
     table["better than base rate"] = 1 - table["log loss"] / table.loc["base rate", "log loss"]
-    print("Cross-validated on the training matches:")
     print(table.round(4).to_string())
+    gain, low, high = improvement(goal, ours, xg["StatsBomb"], matches)
+    print(f"StatsBomb is still ahead by {gain:.4f} ({low:.4f} to {high:.4f})")
 
-    model = fit_model(train, LOCATION + PLAYERS)
-    print("Weights, per standard deviation of each feature:")
-    for feature, weight in zip(model.feature_names_in_, model[-1].coef_[0]):
-        print(f"  {feature:<18} {weight:+.2f}")
+    model = fit_model(train, FEATURES)
+    weights = pd.Series(model[-1].coef_[0], index=model[:-1].get_feature_names_out())
+    print("Weights:")
+    print(weights.round(2).to_string())
 
-    train = train.assign(location=xg["distance + angle"], players=xg["+ keeper_off_line"])
-    models = {"location": ("distance + angle", "tab:green"),
-              "players": ("with the players", "tab:blue")}
-    panels = [
-        ("defenders_in_cone", train["defenders_in_cone"].clip(upper=4), "Defenders in the cone (4 = 4 or more)"),
-        ("nearest_defender", pd.qcut(train["nearest_defender"], 8), "Yards to the nearest defender"),
-        ("keeper_off_line", pd.cut(train["keeper_off_line"], [0, 1, 2, 3, 4, 6, 10, 20], include_lowest=True),
-         "Goalkeeper's yards off the goal line"),
-    ]
-    fig, axes = plt.subplots(1, 3, figsize=(16, 5.5))
-    for ax, (column, groups, label) in zip(axes, panels):
-        goals_and_xg(ax, train, column, groups, models)
-        ax.set_xlabel(label)
-    axes[0].set_ylabel("Share of shots that went in, and average xG")
-    axes[0].legend()
-    fig.suptitle(f"What a location-only model misses: {len(train)} training shots, cross-validated")
+    train = train.assign(location=location, ours=ours)
+    situations = {
+        "with the feet": train["body_part"].isin(["Left Foot", "Right Foot"]),
+        "headers": train["body_part"] == "Head",
+        "from a corner": train["play_pattern"] == "From Corner",
+        "direct free kicks": train["shot_type"] == "Free Kick",
+        "under pressure": train["under_pressure"],
+        "first time": train["first_time"],
+        "one-on-one": train["one_on_one"],
+        "open goal": train["open_goal"],
+        "after a through ball": train["assist"] == "through ball",
+        "after a cross": train["assist"] == "cross",
+    }
+    table = xg_by_situation(train, situations, ["location", "ours", "statsbomb_xg"])
+    print(table.round(1).to_string())
+
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6.5), width_ratios=[1, 1.2])
+    improvement_plot(axes[0], gains)
+    axes[0].set_title("What each fact adds to location and players")
+    situation_bars(axes[1], table, {
+        "goals": ("goals", "black"),
+        "location": ("distance + angle", "tab:green"),
+        "ours": ("our new model", "tab:blue"),
+        "statsbomb_xg": ("StatsBomb", "tab:orange"),
+    })
+    axes[1].set_title("Goals against xG, situation by situation")
+    fig.suptitle(f"How the shot came about: {len(train)} training shots, cross-validated")
     credit(fig)
     fig.tight_layout()
 
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/13-players.png", dpi=150)
-    print("Saved plots/13-players.png")
+    fig.savefig("plots/14-context.png", dpi=150)
+    print("Saved plots/14-context.png")

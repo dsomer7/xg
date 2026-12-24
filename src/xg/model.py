@@ -2,11 +2,12 @@
 
 import numpy as np 
 import pandas as pd 
+from sklearn.compose import ColumnTransformer, make_column_selector, make_column_transformer
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import Pipeline, make_pipeline
-from sklearn.preprocessing import StandardScaler
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
 def split_by_match(
@@ -23,10 +24,21 @@ def split_by_match(
     return shots[~in_test], shots[in_test]
 
 
+def prepare_columns() -> ColumnTransformer:
+    """Turns a table of features into numbers a model can use. Columns of numbers: missing values
+    become the column's median, and each column is standardised. All other columns: one-hot."""
+    numbers = make_pipeline(SimpleImputer(strategy="median"), StandardScaler())
+    words = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+    return make_column_transformer(
+        (numbers, make_column_selector(dtype_include="number")),
+        (words, make_column_selector(dtype_exclude="number")),
+        verbose_feature_names_out=False,
+    )
+
+
 def fit_model(shots: pd.DataFrame, features: list[str]) -> Pipeline:
-    """A logistic regression of 'goal' on the given feature columns: missing values are filled in
-    with the column's median, and every column is standardised."""
-    model = make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), LogisticRegression(alpha=0))
+    """A logistic regression of 'goal' on the given feature columns, numbers or words."""
+    model = make_pipeline(prepare_columns(), LogisticRegression(alpha=1))
     model.fit(shots[features], shots["goal"])
     return model
 

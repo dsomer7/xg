@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd 
 import pytest
 
-from xg.evaluate import brier_score, calibration_table, scores, xg_by_situation
+from xg.evaluate import brier_score, calibration_table, improvement, scores, xg_by_situation
+from xg.logistic import log_loss
 
 
 def test_brier_score():
@@ -33,3 +34,21 @@ def test_xg_by_situation_adds_up_the_chosen_shots():
     assert table.loc["headers", "goals"] == 1
     assert table.loc["headers", "ours"] == pytest.approx(0.75)
     assert table.loc["all", "ours"] == pytest.approx(0.85)
+
+
+def test_improvement_is_the_difference_in_log_loss():
+    rng = np.random.default_rng(1)
+    xg = rng.uniform(0.02, 0.5, size=1000)
+    y = rng.random(1000) < xg
+    base_rate = np.full(1000, y.mean())
+    gain, low, high = improvement(y, base_rate, xg, matches=np.repeat(np.arange(50), 20))
+    assert gain == pytest.approx(log_loss(y, base_rate) - log_loss(y, xg))
+    assert 0 < low < gain < high  # knowing the true chances beats the base rate, for certain
+
+
+def test_improvement_isnt_sure_about_a_change_that_means_nothing():
+    rng = np.random.default_rng(1)
+    y = rng.random(1000) < 0.1
+    noise = np.where(rng.random(1000) < 0.5, 0.09, 0.11)
+    _, low, high = improvement(y, np.full(1000, 0.1), noise, matches=np.repeat(np.arange(50), 20))
+    assert low < 0 < high

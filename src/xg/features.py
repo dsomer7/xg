@@ -1,4 +1,5 @@
-"""What an xG model knows about a shot: where it was taken from, and who stood in the way."""
+"""What an xG model knows about a shot: where it was taken from, who stood in the way, and how the
+ball got there."""
 
 import numpy as np 
 import pandas as pd 
@@ -7,6 +8,12 @@ GOAL_X = 120.0  # the goal line
 GOAL_Y = 40.0   # the middle of the goal
 GOAL_WIDTH = 8.0   # between the posts, from y = 36 to y = 44
 FAR = 10.0   # a defender further away than this makes no difference to the shooter
+
+# The features of our best model, by where they come from.
+LOCATION = ["distance", "angle"]
+PLAYERS = ["defenders_in_cone", "nearest_defender", "keeper_in_cone", "keeper_off_line"]
+CONTEXT = ["body_part", "assist"]
+FEATURES = LOCATION + PLAYERS + CONTEXT
 
 
 def distance_to_goal(x, y):

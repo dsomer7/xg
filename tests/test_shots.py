@@ -68,6 +68,32 @@ def test_flags_are_false_when_missing():
     assert list(shots["open_goal"]) == [False, False]  # no shot has this flag: no column at all
 
 
+def pass_event(pass_id: str, **flags) -> dict:
+    """A pass, with StatsBomb's flags in the pass's own block."""
+    return {**other("Pass", "A"), "id": pass_id, "pass": {"length": 20.0, **flags}}
+
+
+def test_assist_type_looks_up_the_pass_before_the_shot():
+    events = events_table([
+        pass_event("p1", cross=True),
+        shot("A", "Saved", key_pass_id="p1"),
+        pass_event("p2", cross=True, cut_back=True),
+        shot("A", "Saved", key_pass_id="p2"),
+        pass_event("p3", through_ball=True),
+        shot("A", "Goal", key_pass_id="p3"),
+        pass_event("p4"),
+        shot("A", "Saved", key_pass_id="p4"),
+        shot("A", "Saved"),
+    ])
+    assists = ["cross", "cut-back", "through ball", "other pass", "none"]
+    assert list(shots_from_events(events)["assist"]) == assists
+
+
+def test_assist_is_none_when_no_shot_in_the_match_was_assisted():
+    events = events_table([pass_event("p1"), shot("A", "Saved")])
+    assert list(shots_from_events(events)["assist"]) == ["none"]
+
+
 def test_goals_by_team_gives_own_goals_to_the_other_team():
     events = events_table([shot("A", "Goal"), other("Own Goal Against", "A"), other("Own Goal For", "B")])
     assert goals_by_team(events) == {"A": 1, "B": 1}

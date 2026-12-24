@@ -47,3 +47,15 @@ def test_cross_validated_xg_never_uses_a_shots_own_match():
     xg = cross_validated_xg(shots, ["distance"], folds=10)
     assert xg.shape == (100,)
     assert xg[0] > 0.9 and xg[1] < 0.1  # trained on the other nine: close shots go in
+
+
+def test_fit_model_takes_words_as_well_as_numbers():
+    shots = pd.DataFrame({
+        "distance": [10.0, 12, 11, 13, 10, 12, 11, 13],
+        "body_part": ["Foot", "Foot", "Foot", "Foot", "Head", "Head", "Head", "Head"],
+        "goal": [True, True, True, False, True, False, False, False],
+    })
+    model = fit_model(shots, ["distance", "body_part"])
+    new = pd.DataFrame({"distance": [11.0, 11.0, 11.0], "body_part": ["Foot", "Head", "Elbow"]})
+    foot, head, elbow = predict_xg(model, new)
+    assert head < elbow < foot  # a word it has never seen: no opinion either way

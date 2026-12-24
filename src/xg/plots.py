@@ -205,3 +205,30 @@ def goals_and_xg(
         ax.plot(middle, expected, color=colour, marker=".", label=label)
     ax.set_ylim(bottom=0)
     ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
+
+
+def improvement_plot(ax: plt.Axes, gains: pd.DataFrame) -> None:
+    """One row per change to a model, from evaluate.improvement (columns 'gain', 'low', 'high'): a dot
+    for how much it lowered the log loss, a bar for the 95% interval. Blue if the bar is clear of zero."""
+    clear = (gains["low"] > 0) | (gains["high"] < 0)
+    for row, (name, gain, low, high) in enumerate(gains[["gain", "low", "high"]].itertuples()):
+        colour = "tab:blue" if clear[name] else "grey"
+        ax.plot([low, high], [row, row], color=colour, linewidth=3, alpha=0.5)
+        ax.scatter(gain, row, color=colour, s=60, zorder=3)
+    ax.axvline(0, color="black", linewidth=1)
+    ax.set_yticks(range(len(gains)), gains.index)
+    ax.invert_yaxis()
+    ax.set_xlabel("Log loss saved (more is better), with a 95% interval")
+
+
+def situation_bars(ax: plt.Axes, table: pd.DataFrame, columns: dict[str, tuple[str, str]]) -> None:
+    """A table from evaluate.xg_by_situation as groups of horizontal bars, one bar for each of the
+    'columns', a dict of column -> (label, colour)."""
+    y = np.arange(len(table))
+    height = 0.8 / len(columns)
+    for number, (column, (label, colour)) in enumerate(columns.items()):
+        ax.barh(y + (number + 0.5) * height - 0.4, table[column], height=height, color=colour, label=label)
+    ax.set_yticks(y, table.index)
+    ax.invert_yaxis()
+    ax.set_xlabel("Goals, and xG added up")
+    ax.legend()

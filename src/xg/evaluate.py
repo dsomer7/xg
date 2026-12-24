@@ -36,3 +36,18 @@ def xg_by_situation(shots: pd.DataFrame, situations: dict[str, pd.Series], colum
         for column in columns:
             rows[name][column] = picked[column].sum()
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def improvement(y, before, after, matches, samples: int = 2000, seed: int = 0) -> tuple[float, float, float]:
+    """How much lower the log loss of 'after' is than that of 'before', on the same shots, and a 95%
+    interval for it: the range it falls in when we draw whole matches at random, again and again."""
+    y = np.asarray(y, dtype=bool)
+    before, after = np.asarray(before), np.asarray(after)
+    gain = np.where(y, np.log(after / before), np.log((1 - after) / (1 - before)))
+    by_match = pd.DataFrame({"match": np.asarray(matches), "gain": gain}).groupby("match")["gain"]
+    gains, shots = by_match.sum().to_numpy(), by_match.size().to_numpy()
+    rng = np.random.default_rng(seed)
+    drawn = rng.integers(len(gains), size=(samples, len(gains)))
+    resampled = gains[drawn].sum(axis=1) / shots[drawn].sum(axis=1)
+    low, high = np.quantile(resampled, [0.025, 0.975])
+    return float(gain.mean()), float(low), float(high)

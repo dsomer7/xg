@@ -37,6 +37,7 @@ def shots_from_events(events: pd.DataFrame) -> pd.DataFrame:
             "open_goal": flag(shots, "shot_open_goal"),
             "under_pressure": flag(shots, "under_pressure"),
             "freeze_frame": shots["shot_freeze_frame"],
+            "assist": assist_type(events, shots),
         }
     ).reset_index(drop=True)
     
@@ -48,7 +49,20 @@ def flag(events: pd.DataFrame, column: str) -> pd.Series:
         return pd.Series(False, index=events.index)
     return events[column].eq(True)
 
-    
+
+def assist_type(events: pd.DataFrame, shots: pd.DataFrame) -> pd.Series:
+    """The kind of pass that set up each shot: "through ball", "cut-back", "cross" or "other pass",
+    and "none" for a shot that didn't come from a teammate's pass."""
+    if "shot_key_pass_id" not in shots:
+        return pd.Series("none", index=shots.index)
+    passes = events[events["type_name"] == "Pass"].set_index("id")
+    kind = pd.Series("other pass", index=passes.index)
+    kind[flag(passes, "pass_cross")] = "cross"
+    kind[flag(passes, "pass_cut_back")] = "cut-back"
+    kind[flag(passes, "pass_through_ball")] = "through ball"
+    return shots["shot_key_pass_id"].map(kind).fillna("none")
+
+
 def goals_by_team(events: pd.DataFrame) -> dict[str, int]:
     """The score: goals from shots plus own goals, for each team. Shoot-outs don't count."""
     in_match = events[events["period"] != SHOOTOUT]
@@ -101,7 +115,7 @@ MEN_TOURNAMENTS = {
     "AFCON 2023": (1267, 107),
 }
 
-SHOTS_VERSION = 3   # add one whenever shots_from_events changes, so old tables aren't used
+SHOTS_VERSION = 4   # add one whenever shots_from_events changes, so old tables aren't used
 SHOTS_DIR = CACHE_DIR / f"shots-v{SHOTS_VERSION}"
 
 
