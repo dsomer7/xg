@@ -1,7 +1,9 @@
 import pandas as pd
 import pytest
 
-from xg.features import FAR, add_player_features, distance_to_goal, goal_angle, in_cone
+from xg import features as features_module
+from xg.features import (FAR, FEATURES, add_player_features, distance_to_goal, goal_angle, in_cone,
+                         load_features)
 from xg.freeze import players_in_frames
 
 
@@ -73,3 +75,14 @@ def test_player_features_when_someone_is_missing():
     assert list(shots["nearest_defender"][:2]) == [FAR, FAR]
     assert list(shots["keeper_off_line"].isna()) == [False, True, True]
     assert list(shots["defenders_in_cone"].isna()) == [False, False, True]
+
+
+def test_load_features_leaves_out_penalties(monkeypatch):
+    frame = [player(119, 40, position="Goalkeeper"), player(114, 41)]
+    shots = pd.DataFrame({"id": ["a", "b"], "x": [108.0, 108.0], "y": [40.0, 40.0],
+                          "shot_type": ["Penalty", "Open Play"], "freeze_frame": [float("nan"), frame],
+                          "body_part": "Head", "assist": "cross"})
+    monkeypatch.setattr(features_module, "load_shots", lambda tournaments: shots)
+    loaded = load_features({"Any Cup": (1, 1)})
+    assert list(loaded["id"]) == ["b"]
+    assert loaded[FEATURES].notna().all(axis=None)

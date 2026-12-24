@@ -115,6 +115,12 @@ MEN_TOURNAMENTS = {
     "AFCON 2023": (1267, 107),
 }
 
+# Two competitions the model never learns from: a club season, and a women's tournament.
+HELD_OUT = {
+    "Premier League 2015/16": (2, 27),
+    "Women's World Cup 2023": (72, 107),
+}
+
 SHOTS_VERSION = 4   # add one whenever shots_from_events changes, so old tables aren't used
 SHOTS_DIR = CACHE_DIR / f"shots-v{SHOTS_VERSION}"
 
