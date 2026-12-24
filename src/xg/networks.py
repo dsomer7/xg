@@ -1,7 +1,10 @@
 """Passing networks: the players of a team, joined by the passes between them."""
 
+import networkx as nx
+import numpy as np
 import pandas as pd
 
+from xg.passes import passes_from_events
 from xg.shots import SHOOTOUT
 
 RED_CARDS = ["Red Card", "Second Yellow"]
@@ -35,3 +38,41 @@ def links(passes: pd.DataFrame) -> pd.DataFrame:
         "other": passes[["player", "recipient"]].max(axis=1),
     })
     return pairs.groupby(["one", "other"]).size().reset_index(name="passes")
+
+
+def opening_passes(events: pd.DataFrame) -> pd.DataFrame:
+    """Both teams' completed passes, each up to its own first change. 'minutes' says how long that was."""
+    passes = passes_from_events(events)
+    passes["minutes"] = passes["team"].map(first_changes(events))
+    return passes[passes["completed"] & (passes["clock"] < passes["minutes"])].reset_index(drop=True)
+
+
+def pass_graph(passes: pd.DataFrame) -> nx.DiGraph:
+    """One team's completed passes as a directed graph: an edge from each passer to each recipient,
+    with how many 'passes' went that way, and a 'distance' that is short when they were many."""
+    graph = nx.DiGraph()
+    for (player, recipient), number in passes.groupby(["player", "recipient"]).size().items():
+        graph.add_edge(player, recipient, passes=int(number), distance=1 / number)
+    return graph
+
+
+def centralities(graph: nx.DiGraph) -> pd.DataFrame:
+    """Five answers to "how central is this player?", one column each."""
+    return pd.DataFrame({
+        "given": dict(graph.out_degree(weight="passes")),
+        "received": dict(graph.in_degree(weight="passes")),
+        "betweenness": nx.betweenness_centrality(graph, weight="distance"),
+        "eigenvector": nx.eigenvector_centrality(graph, weight="passes", max_iter=1000),
+        "pagerank": nx.pagerank(graph, weight="passes"),
+    })
+
+
+def hub_chances(passes: pd.DataFrame, samples: int = 500, seed: int = 0) -> pd.DataFrame:
+    """How often each player comes first in each measure when a team's passes are drawn again at
+    random, as in a bootstrap. A real hub comes first nearly every time."""
+    rng = np.random.default_rng(seed)
+    firsts = []
+    for _ in range(samples):
+        drawn = passes.iloc[rng.integers(len(passes), size=len(passes))]
+        firsts.append(centralities(pass_graph(drawn)).idxmax())
+    return pd.DataFrame(firsts).apply(lambda column: column.value_counts(normalize=True)).fillna(0)

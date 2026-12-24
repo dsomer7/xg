@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from xg.networks import first_changes, links, positions
+from xg.networks import centralities, first_changes, hub_chances, links, pass_graph, positions
 
 
 def passes_table(pairs: list[tuple[str, str]]) -> pd.DataFrame:
@@ -42,3 +42,30 @@ def test_positions_average_giving_and_receiving():
 def test_links_add_up_both_directions():
     pairs = links(passes_table([("Ann", "Bea"), ("Bea", "Ann"), ("Cat", "Ann")]))
     assert pairs.values.tolist() == [["Ann", "Bea", 2], ["Ann", "Cat", 1]]
+
+
+def star(passes_each: int = 3) -> pd.DataFrame:
+    """A team where every pass goes to or from Ann."""
+    return passes_table([("Ann", "Bea"), ("Bea", "Ann"), ("Ann", "Cat"), ("Cat", "Ann"),
+                         ("Ann", "Dee"), ("Dee", "Ann")] * passes_each)
+
+
+def test_pass_graph_has_an_edge_for_each_direction():
+    graph = pass_graph(passes_table([("Ann", "Bea"), ("Ann", "Bea"), ("Bea", "Ann"), ("Cat", "Ann")]))
+    assert graph["Ann"]["Bea"] == {"passes": 2, "distance": 0.5}
+    assert graph["Bea"]["Ann"]["passes"] == 1
+    assert not graph.has_edge("Ann", "Cat")
+
+
+def test_the_middle_of_a_star_is_first_in_everything():
+    table = centralities(pass_graph(star()))
+    assert (table.idxmax() == "Ann").all()
+    assert table.loc["Ann", "betweenness"] == 1   # on every shortest path between two others
+    assert table.loc["Bea", "betweenness"] == 0
+    assert table["pagerank"].sum() == pytest.approx(1)
+
+
+def test_a_clear_hub_stays_the_hub_when_the_passes_are_redrawn():
+    chances = hub_chances(star(passes_each=10), samples=20)
+    assert chances.loc["Ann", "betweenness"] == 1
+    assert chances.sum().tolist() == pytest.approx([1] * 5)
