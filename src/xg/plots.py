@@ -259,3 +259,32 @@ def pass_matrix(ax: plt.Axes, passes: pd.DataFrame, players: list[str], labels: 
     ax.set_yticks(range(len(players)), labels)
     ax.set_xlabel("to")
     ax.set_ylabel("from")
+
+
+def passing_network(
+    pitch: Pitch,
+    ax: plt.Axes,
+    spots: pd.DataFrame,
+    pairs: pd.DataFrame,
+    minutes: float,
+    names: dict[str, str],
+    colour: str,
+    fewest: float = 5,
+    width: float = 0.5
+) -> None:
+    """A team as a network: a dot at each player's average position (from networks.positions), bigger
+    for more touches, and a line for each pair (from networks.links), thicker for more passes
+    ('width' points for each). Both are per 90 minutes, and pairs with fewer than 'fewest' passes
+    per 90 aren't drawn."""
+    per_90 = 90 / minutes
+    drawn = pairs[pairs["passes"] * per_90 >= fewest]
+    one, other = spots.loc[drawn["one"]], spots.loc[drawn["other"]]
+    pitch.lines(one["x"], one["y"], other["x"], other["y"], ax=ax, color=colour, alpha=0.5,
+                lw=width * drawn["passes"] * per_90, zorder=2)
+    pitch.scatter(spots["x"], spots["y"], ax=ax, s=8 * spots["touches"] * per_90, color=colour,
+                  edgecolors="black", zorder=3)
+    for player, x, y in spots[["x", "y"]].itertuples():
+        surname = names[player].split(" ", 1)[-1]
+        pitch.annotate(surname, (x, y), xytext=(0, -20), textcoords="offset points", ax=ax,
+                       ha="center", va="center", fontsize=11, zorder=4,
+                       bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.7, "pad": 1})
