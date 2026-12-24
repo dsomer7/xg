@@ -2,7 +2,7 @@
 
 import matplotlib.pyplot as plt
 import pandas as pd
-from mplsoccer import Pitch
+from mplsoccer import Pitch, VerticalPitch
 from sklearn.pipeline import Pipeline
 
 from xg.data import load_events, load_nicknames
@@ -11,7 +11,9 @@ from xg.freeze import players_in_frames
 from xg.model import match_xg
 from xg.networks import first_changes, links, positions
 from xg.passes import passes_from_events
-from xg.plots import credit, passing_network, shot_map, team_bars, xg_race
+from xg.players import season_table
+from xg.plots import (credit, goals_against_xg, passing_network, per_90_bars, shot_map, team_bars,
+                      xg_race)
 from xg.shots import SHOOTOUT, flip, official_minute, shots_from_events
 
 ON_TARGET = ["Goal", "Saved", "Saved to Post"]
@@ -19,7 +21,12 @@ ON_TARGET = ["Goal", "Saved", "Saved to Post"]
 
 def rate_match(events: pd.DataFrame, model: Pipeline, penalty_xg: float) -> pd.DataFrame:
     """A match's shots with our model's xG in a column 'our_xg', penalties included."""
-    shots = add_features(shots_from_events(events))
+    return rate_shots(shots_from_events(events), model, penalty_xg)
+
+
+def rate_shots(shots: pd.DataFrame, model: Pipeline, penalty_xg: float) -> pd.DataFrame:
+    """Shots from anywhere with our model's xG in a column 'our_xg', penalties included."""
+    shots = add_features(shots)
     shots = add_player_features(shots, players_in_frames(shots))
     return shots.assign(our_xg=match_xg(model, shots, penalty_xg))
 
@@ -125,6 +132,50 @@ def match_report(
                         fewest=8, width=0.3)
         ax.set_title(f"{team} (to the right): {len(eleven)} passes in the {changes[team]:.0f} minutes\n"
                      "before its first change", fontsize=13)
+    fig.text(0.02, 0.01, note, fontsize=8)
+    credit(fig)
+    return fig
+
+
+def player_report(
+    player: str,
+    team: str,
+    season: str,
+    shots: pd.DataFrame,
+    games: pd.DataFrame,
+    names: dict[str, str],
+    colour: str,
+    note: str = ""
+) -> plt.Figure:
+    """A page about one player's season: 'shots' with 'our_xg', and 'games' from players.match_by_match
+    in the order they were played, both of the whole team."""
+    squad = games[games["team"] == team]
+    own = squad[squad["player"] == player]
+    taken = shots[(shots["team"] == team) & (shots["player"] == player) & (shots["shot_type"] != "Penalty")]
+    total = own[["minutes", "shots", "goals", "xg", "penalty_goals"]].sum()
+
+    fig = plt.figure(figsize=(16, 15))
+    grid = fig.add_gridspec(1, 2, width_ratios=[1.1, 1], wspace=0.12,
+                            left=0.05, right=0.97, bottom=0.52, top=0.88)
+    fig.text(0.5, 0.955, names[player], ha="center", fontsize=28, weight="bold")
+    fig.text(0.5, 0.93, f"{team}, {season}: {len(own)} matches, {total['minutes']:.0f} minutes, "
+             f"{total['goals'] + total['penalty_goals']:.0f} goals ({total['penalty_goals']:.0f} penalties)",
+             ha="center", fontsize=14)
+
+    pitch = VerticalPitch(pitch_type="statsbomb", half=True, line_zorder=1)
+    ax = fig.add_subplot(grid[0])
+    pitch.draw(ax=ax)
+    shot_map(pitch, ax, taken, colour, column="our_xg")
+    ax.set_title(f"{len(taken)} shots without penalties. Bigger: a better chance. Filled: a goal",
+                 fontsize=13)
+    ax = fig.add_subplot(grid[1])
+    goals_against_xg(ax, own, colour)
+    ax.set_title("Goals and xG, match by match, without penalties", fontsize=13)
+
+    ax = fig.add_axes((0.2, 0.06, 0.77, 0.38))
+    per_90_bars(ax, season_table(squad), names, player, colour)
+    ax.set_title(f"{team}'s players with at least 900 minutes: xG (bars) and goals (diamonds) per 90",
+                 fontsize=13)
     fig.text(0.02, 0.01, note, fontsize=8)
     credit(fig)
     return fig

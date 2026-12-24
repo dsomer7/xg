@@ -308,3 +308,33 @@ def team_bars(ax: plt.Axes, numbers: pd.DataFrame, colours: dict[str, str]) -> N
     ax.set_xlim(-1.02, 1.02)
     ax.set_ylim(len(numbers) - 0.5, -0.7)
     ax.axis("off")
+
+
+def goals_against_xg(ax: plt.Axes, games: pd.DataFrame, colour: str) -> None:
+    """A player's season, from rows of players.match_by_match in order: goals and xG added up match by
+    match, without penalties. The band is how far goals stray from xG by luck alone, two times in three."""
+    number = range(1, len(games) + 1)
+    goals, xg, spread = games["goals"].cumsum(), games["xg"].cumsum(), np.sqrt(games["variance"].cumsum())
+    ax.step(number, goals, where="post", color=colour, linewidth=2.5, label=f"goals: {goals.iloc[-1]:.0f}")
+    ax.plot(number, xg, color="black", linewidth=2, label=f"xG: {xg.iloc[-1]:.1f}")
+    ax.fill_between(number, xg - spread, xg + spread, color="grey", alpha=0.25)
+    ax.set_xlim(1, len(games))
+    ax.set_ylim(bottom=0)
+    ax.set_xlabel("Match")
+    ax.legend(loc="upper left", fontsize=12)
+
+
+def per_90_bars(ax: plt.Axes, table: pd.DataFrame, names: dict[str, str], player: str, colour: str) -> None:
+    """A squad's xG per 90 minutes, from players.season_table: a bar with its 95% interval, a diamond
+    for the goals. 'player' stands out in 'colour'."""
+    rows = np.arange(len(table))
+    colours = [colour if name == player else "silver" for name in table.index]
+    ax.barh(rows, table["xg_90"], height=0.6, color=colours)
+    ax.hlines(rows, table["xg_90_low"], table["xg_90_high"], color="black", linewidth=1.5, label="95% interval")
+    ax.scatter(table["goals_90"], rows, marker="D", s=35, color="white", edgecolors="black", zorder=3,
+               label="goals")
+    ax.set_yticks(rows, [f"{names[name]} ({minutes:.0f} min)" for name, minutes in table["minutes"].items()])
+    ax.invert_yaxis()
+    ax.set_xlim(left=-0.01)
+    ax.set_xlabel("Per 90 minutes, without penalties")
+    ax.legend(loc="lower right", fontsize=11)
