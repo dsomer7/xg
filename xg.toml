@@ -1,0 +1,10 @@
+# Settings for the xg program. Everything here is optional.
+model = "models/xg.pkl"
+reports = "reports"
+
+[colours]
+Argentina = "deepskyblue"
+France = "darkblue"
+Spain = "firebrick"
+Barcelona = "mediumblue"
+"Real Madrid" = "goldenrod"

@@ -3,7 +3,7 @@ import pytest
 import requests
 
 from xg import data
-from xg.data import cached_table, load_json, load_nicknames, match_clock
+from xg.data import cached_table, find_match, load_json, load_nicknames, match_clock
 
 
 class FakeResponse:
@@ -81,3 +81,15 @@ def test_cached_table_is_made_only_once(tmp_path):
     second = cached_table(tmp_path / "new" / "table.pkl", make)
     pd.testing.assert_frame_equal(first, second)
     assert calls == ["made"]
+
+
+def test_find_match_looks_through_the_seasons(monkeypatch):
+    files = {
+        "competitions.json": [{"competition_id": 1, "season_id": 1}, {"competition_id": 2, "season_id": 5}],
+        "matches/1/1.json": [{"match_id": 10, "match_date": "2020-01-01", "kick_off": "20:00"}],
+        "matches/2/5.json": [{"match_id": 20, "match_date": "2020-01-02", "kick_off": "20:00"},
+                             {"match_id": 21, "match_date": "2020-01-03", "kick_off": "20:00"}],
+    }
+    monkeypatch.setattr(data, "load_json", lambda path: files[path])
+    assert find_match(21)["match_date"] == "2020-01-03"
+    assert find_match(99) is None

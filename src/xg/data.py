@@ -58,6 +58,16 @@ def load_matches(competition_id: int, season_id: int) -> pd.DataFrame:
     return matches.sort_values(["match_date", "kick_off"], ignore_index=True)
 
 
+def find_match(match_id: int) -> pd.Series | None:
+    """The row of load_matches for a match, whatever competition it's in. None if there's no such match."""
+    for season in load_json("competitions.json"):
+        ids = season["competition_id"], season["season_id"]
+        if any(match["match_id"] == match_id for match in load_json(f"matches/{ids[0]}/{ids[1]}.json")):
+            matches = load_matches(*ids)
+            return matches[matches["match_id"] == match_id].iloc[0]
+    return None
+
+
 def load_events(match_id: int) -> pd.DataFrame:
     """One row per event of a match, in the order they happened, plus two columns of our own:
     'match_id', and 'clock', the minutes played since kick-off."""

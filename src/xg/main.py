@@ -1,50 +1,62 @@
-from pathlib import Path
+"""The command line: which commands there are, and what you can say to them."""
 
-from xg.data import load_matches, load_nicknames
-from xg.features import FEATURES, load_features
-from xg.minutes import load_minutes
-from xg.model import fit_model
-from xg.players import match_by_match, season_table
-from xg.report import player_report, rate_shots
-from xg.shots import MEN_TOURNAMENTS, load_shots
+import argparse
 
-SEASON = "La Liga 2014/15"
-IDS = (11, 26)
-TEAM = "Barcelona"
-MESSI = "Lionel Andrés Messi Cuccittini"
+import requests
+
+from xg import commands
+from xg.config import UserError, load_config
 
 
-def main() -> None:
-    men, shots = load_features(MEN_TOURNAMENTS), load_shots(MEN_TOURNAMENTS)
-    model = fit_model(men, FEATURES)
-    penalty_xg = shots.loc[shots["shot_type"] == "Penalty", "goal"].mean()
+def season_ids(text: str) -> tuple[int, int]:
+    """ "43/106" as (43, 106): a competition's ID and a season's."""
+    try:
+        competition_id, season_id = text.split("/")
+        return int(competition_id), int(season_id)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{text}' isn't a season: write IDs such as 43/106") from None
 
-    season = rate_shots(load_shots({SEASON: IDS}), model, penalty_xg)
-    matches = load_matches(*IDS)
-    minutes = load_minutes(*IDS)
-    names = {}
-    for match_id in matches["match_id"]:
-        names |= load_nicknames(match_id)
 
-    per_team = minutes.groupby(["match_id", "team"])["minutes"].sum()
-    print(f"{len(matches)} matches. Minutes per team per match: {(per_team == 990).sum()} times 990, "
-          f"{(per_team < 990).sum()} times fewer, {(per_team > 990).sum()} times more")
-    games = match_by_match(season, minutes)
-    print(f"\n{TEAM}, {SEASON}, players with at least 900 minutes, without penalties:")
-    table = season_table(games[games["team"] == TEAM])
-    print(table.drop(columns="penalty_goals").rename(names).round(2).to_string(index_names=False))
+def competitions(text: str) -> str | tuple[int, int]:
+    """The name of a group of competitions, or the IDs of one season."""
+    return text if text in commands.GROUPS else season_ids(text)
 
-    messi = games[games["player"] == MESSI]
-    total = messi[["minutes", "on_pitch", "goals", "xg", "variance", "penalty_goals"]].sum()
-    print(f"\nMessi: {total['minutes']:.0f} official minutes, {total['on_pitch']:.0f} on the pitch")
-    print(f"{total['goals']:.0f} goals from {total['xg']:.1f} ± {total['variance'] ** 0.5:.1f} xG, "
-          f"and {total['penalty_goals']:.0f} penalties")
-    taken = season[(season["player"] == MESSI) & (season["shot_type"] != "Penalty")]
-    kinds = taken.groupby("shot_type")[["goal", "our_xg", "statsbomb_xg"]].sum()
-    print(kinds.round(1).to_string(index_names=False))
 
-    fig = player_report(MESSI, TEAM, SEASON, season, games, names, "mediumblue",
-                        note="xG by our own model, trained on six men's international tournaments")
-    Path("reports").mkdir(exist_ok=True)
-    fig.savefig("reports/messi-2014-15.png", dpi=110)
-    print("Saved reports/messi-2014-15.png")
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="xg", description="Expected goals from StatsBomb's open data.")
+    subparsers = parser.add_subparsers(required=True, metavar="command")
+
+    train = subparsers.add_parser("train", help="train an xG model and save it")
+    train.add_argument("--competitions", type=competitions, nargs="+", default=["men-tournaments"], metavar="C",
+                       help="men-tournaments, or seasons as IDs such as 43/106 (default: men-tournaments)")
+    train.add_argument("--model", choices=commands.MODELS, default="logistic", help="default: logistic")
+    train.add_argument("--out", metavar="FILE", help="where to save it (default: 'model' in xg.toml)")
+    train.set_defaults(run=commands.train)
+
+    match = subparsers.add_parser("match", help="a match in numbers, or as a one-page report")
+    match.add_argument("match_id", type=int, help="see 'xg matches'")
+    match.set_defaults(run=commands.match)
+
+    player = subparsers.add_parser("player", help="a player's season in numbers, or as a one-page report")
+    player.add_argument("name", help="all or part of the name, such as Messi")
+    player.add_argument("season", type=season_ids, help="IDs such as 11/26; see 'xg matches'")
+    player.set_defaults(run=commands.player)
+    for command in [match, player]:
+        command.add_argument("--use", metavar="FILE", help="a saved model (default: 'model' in xg.toml)")
+        command.add_argument("--report", nargs="?", const="", metavar="FOLDER",
+                             help="save a page, in FOLDER or in 'reports' from xg.toml")
+
+    matches = subparsers.add_parser("matches", help="list the seasons, or the matches of one")
+    matches.add_argument("season", type=season_ids, nargs="?", help="IDs such as 43/106")
+    matches.set_defaults(run=commands.matches)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = build_parser().parse_args(argv)
+    try:
+        args.run(args, load_config())
+    except UserError as error:
+        raise SystemExit(f"xg: {error}") from None
+    except requests.RequestException as error:
+        raise SystemExit(f"xg: the download failed: {error}") from None
