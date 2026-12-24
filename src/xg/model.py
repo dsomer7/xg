@@ -2,7 +2,11 @@
 
 import numpy as np 
 import pandas as pd 
+from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GroupKFold
+from sklearn.pipeline import Pipeline, make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 
 def split_by_match(
@@ -19,22 +23,34 @@ def split_by_match(
     return shots[~in_test], shots[in_test]
 
 
-def fit_model(shots: pd.DataFrame, features: list[str]) -> LogisticRegression:
-    """A logistic regression of 'goal' on the given feature columns."""
-    model = LogisticRegression(alpha=0)
+def fit_model(shots: pd.DataFrame, features: list[str]) -> Pipeline:
+    """A logistic regression of 'goal' on the given feature columns: missing values are filled in
+    with the column's median, and every column is standardised."""
+    model = make_pipeline(SimpleImputer(strategy="median"), StandardScaler(), LogisticRegression(alpha=0))
     model.fit(shots[features], shots["goal"])
     return model
 
 
-def predict_xg(model: LogisticRegression, shots: pd.DataFrame) -> np.ndarray:
+def predict_xg(model: Pipeline, shots: pd.DataFrame) -> np.ndarray:
     """Each shot's chance of being a goal, from the features the model was trained on."""
     return model.predict_proba(shots[model.feature_names_in_])[:,1]
 
 
 def match_xg(
-    model: LogisticRegression, 
+    model: Pipeline, 
     shots: pd.DataFrame, 
     penalty_xg: float
 ) -> np.ndarray:
     """Xg for every shot of a match, penalties included: the model's for every shot, and 'penalty_xg' for each penalty."""
     return np.where(shots["shot_type"] == "Penalty", penalty_xg, predict_xg(model, shots))
+
+
+def cross_validated_xg(shots: pd.DataFrame, features: list[str], folds: int = 5) -> np.ndarray:
+    """Each shot's xG from a model that hasn't seen its match. The matches are dealt into 'folds'
+    groups; each group is rated by a model trained on all the others."""
+    xg = np.zeros(len(shots))
+    dealer = GroupKFold(n_splits=folds, shuffle=True, random_state=0)
+    for learn, judge in dealer.split(shots, groups=shots["match_id"]):
+        model = fit_model(shots.iloc[learn], features)
+        xg[judge] = predict_xg(model, shots.iloc[judge])
+    return xg

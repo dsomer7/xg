@@ -1,60 +1,65 @@
 from pathlib import Path
 
+import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
-from mplsoccer import VerticalPitch
 
-from xg.features import add_features
+from xg.evaluate import scores
+from xg.features import add_features, add_player_features
 from xg.freeze import players_in_frames
-from xg.model import fit_model, predict_xg, split_by_match
-from xg.plots import credit, freeze_frame
+from xg.model import cross_validated_xg, fit_model, split_by_match
+from xg.plots import credit, goals_and_xg
 from xg.shots import MEN_TOURNAMENTS, load_shots
 
-# Four shots worth looking at: the beginning of each shot's id -> what to call it
-FOUR_SHOTS = {
-    "973a3161": "Hazard, Belgium–Tunisia 2018, 51'",
-    "9ed450ae": "Hanley, England–Scotland 2021, 62'",
-    "54b889ec": "Messi, final 2022, 108'",
-    "959edead": "Kolo Muani, final 2022, 123'",
-}
+LOCATION = ["distance", "angle"]
+PLAYERS = ["defenders_in_cone", "nearest_defender", "keeper_in_cone", "keeper_off_line"]
 
 
 def main() -> None:
-    shots = add_features(load_shots(MEN_TOURNAMENTS))
-    shots = shots.assign(has_frame=shots["freeze_frame"].notna())
-    print("Shots with and without a freeze frame:")
-    print(pd.crosstab(shots["shot_type"], shots["has_frame"]).to_string())
+    shots = load_shots(MEN_TOURNAMENTS)
+    shots = add_features(shots[shots["shot_type"] != "Penalty"])
+    shots = add_player_features(shots, players_in_frames(shots))
+    print("Missing values:", shots[PLAYERS].isna().sum().to_dict())
 
-    players = players_in_frames(shots)
-    per_shot = players.groupby("id").size()
-    print(f"{len(players)} players in {len(per_shot)} freeze frames: "
-          f"{per_shot.mean():.1f} each on average, from {per_shot.min()} to {per_shot.max()}")
+    train, _ = split_by_match(shots)  # the test set stays shut until lesson 15
+    print(f"Training: {train['match_id'].nunique()} matches, {len(train)} shots, "
+          f"{train['goal'].sum()} goals")
 
-    opponents = players[~players["teammate"]]
-    keepers = opponents[opponents["goalkeeper"]]
-    no_keeper = shots[shots["has_frame"] & ~shots["id"].isin(keepers["id"])]
-    print(f"Freeze frames without the opponents' goalkeeper: {len(no_keeper)}")
-    columns = ["tournament", "player", "minute", "x", "y", "outcome", "statsbomb_xg"]
-    print(no_keeper[columns].round(2).to_string(index=False))
+    xg = {"base rate": np.full(len(train), train["goal"].mean())}
+    for number in range(len(PLAYERS) + 1):
+        features = LOCATION + PLAYERS[:number]
+        name = f"+ {features[-1]}" if number else "distance + angle"
+        xg[name] = cross_validated_xg(train, features)
+    xg["StatsBomb"] = train["statsbomb_xg"].to_numpy()
+    table = pd.DataFrame({name: scores(train["goal"], p) for name, p in xg.items()}).T
+    table["better than base rate"] = 1 - table["log loss"] / table.loc["base rate", "log loss"]
+    print("Cross-validated on the training matches:")
+    print(table.round(4).to_string())
 
-    no_penalties = shots[shots["shot_type"] != "Penalty"]
-    train, _ = split_by_match(no_penalties)
-    model = fit_model(train, ["distance", "angle"])
-    shots = shots.assign(ours=predict_xg(model, shots))
+    model = fit_model(train, LOCATION + PLAYERS)
+    print("Weights, per standard deviation of each feature:")
+    for feature, weight in zip(model.feature_names_in_, model[-1].coef_[0]):
+        print(f"  {feature:<18} {weight:+.2f}")
 
-    pitch = VerticalPitch(pitch_type="statsbomb", half=True, pad_bottom=-28, pad_left=-12,
-                          pad_right=-12, line_zorder=2, goal_type="box")
-    fig, axes = pitch.draw(nrows=2, ncols=2, figsize=(12, 9))
-    for ax, (start, title) in zip(axes.flat, FOUR_SHOTS.items()):
-        shot = shots[shots["id"].str.startswith(start)].iloc[0]
-        freeze_frame(pitch, ax, shot, players)
-        ax.set_title(f"{title}: {shot['outcome']}\n"
-                     f"our xG {shot['ours']:.2f}, StatsBomb's {shot['statsbomb_xg']:.2f}")
-        print(f"{title}: {shot['body_part']}, {shot['outcome']}, distance {shot['distance']:.1f}, "
-              f"angle {shot['angle']:.0f}")
-    axes[0, 0].legend(loc="lower left")
-    fig.suptitle("Four shots, and where everybody stood", fontsize=15, y=0.99)
+    train = train.assign(location=xg["distance + angle"], players=xg["+ keeper_off_line"])
+    models = {"location": ("distance + angle", "tab:green"),
+              "players": ("with the players", "tab:blue")}
+    panels = [
+        ("defenders_in_cone", train["defenders_in_cone"].clip(upper=4), "Defenders in the cone (4 = 4 or more)"),
+        ("nearest_defender", pd.qcut(train["nearest_defender"], 8), "Yards to the nearest defender"),
+        ("keeper_off_line", pd.cut(train["keeper_off_line"], [0, 1, 2, 3, 4, 6, 10, 20], include_lowest=True),
+         "Goalkeeper's yards off the goal line"),
+    ]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5.5))
+    for ax, (column, groups, label) in zip(axes, panels):
+        goals_and_xg(ax, train, column, groups, models)
+        ax.set_xlabel(label)
+    axes[0].set_ylabel("Share of shots that went in, and average xG")
+    axes[0].legend()
+    fig.suptitle(f"What a location-only model misses: {len(train)} training shots, cross-validated")
     credit(fig)
+    fig.tight_layout()
 
     Path("plots").mkdir(exist_ok=True)
-    fig.savefig("plots/12-freeze-frames.png", dpi=150)
-    print("Saved plots/12-freeze-frames.png")
+    fig.savefig("plots/13-players.png", dpi=150)
+    print("Saved plots/13-players.png")

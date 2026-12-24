@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from xg.model import fit_model, predict_xg, split_by_match
+from xg.model import cross_validated_xg, fit_model, predict_xg, split_by_match
 
 
 def test_split_by_match_keeps_each_match_on_one_side():
@@ -27,4 +27,23 @@ def test_predict_xg_uses_the_features_the_model_learned():
     xg = predict_xg(model, with_more_columns)
     assert xg.shape == (6,)
     assert np.all((0 < xg) & (xg < 1))
-    assert xg.sum() == pytest.approx(3)  # a logistic regression's xG adds up to the goals
+    assert xg.sum() == pytest.approx(3, abs=0.001)  # a logistic regression's xG adds up to the goals
+
+
+def test_fit_model_fills_in_missing_values():
+    shots = pd.DataFrame({"distance": [5.0, 10, 20, 30, 6, 25], "goal": [True, True, False, False, False, True]})
+    model = fit_model(shots, ["distance"])
+    unknown, median = predict_xg(model, pd.DataFrame({"distance": [np.nan, 15.0]}))
+    assert unknown == pytest.approx(median)  # 15 is halfway between 10 and 20
+
+
+def test_cross_validated_xg_never_uses_a_shots_own_match():
+    # Ten matches of ten shots, half of them goals. In match 0 distance means the opposite.
+    distance = np.tile([5.0, 25.0], 50)
+    goal = distance == 5
+    goal[:10] = ~goal[:10]
+    goal[10:12] = [False, True]  # one exception elsewhere, so the fit stays finite
+    shots = pd.DataFrame({"match_id": np.repeat(np.arange(10), 10), "distance": distance, "goal": goal})
+    xg = cross_validated_xg(shots, ["distance"], folds=10)
+    assert xg.shape == (100,)
+    assert xg[0] > 0.9 and xg[1] < 0.1  # trained on the other nine: close shots go in

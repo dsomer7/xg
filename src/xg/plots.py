@@ -183,3 +183,25 @@ def freeze_frame(
                       marker=marker, edgecolors="black", zorder=3, label=label)
     pitch.scatter(shot["x"], shot["y"], ax=ax, s=170, marker="*", color="white", edgecolors="black",
                   zorder=4, label="the shot")
+
+
+def goals_and_xg(
+    ax: plt.Axes,
+    shots: pd.DataFrame,
+    column: str,
+    groups: pd.Series,
+    models: dict[str, tuple[str, str]]
+) -> None:
+    """What happened against what models expected, group by group along 'column'. Dots with error
+    bars: the share of shots that went in. Lines: the average xG in each of the 'models', a dict of
+    xG column -> (label, colour)."""
+    table = summarise(shots, groups)
+    middle = shots.groupby(groups, observed=True)[column].mean()
+    error = np.sqrt(table["conversion"] * (1 - table["conversion"]) / table["shots"])
+    ax.errorbar(middle, table["conversion"], yerr=error, fmt="o", color="black", capsize=3,
+                label="share scored")
+    for xg_column, (label, colour) in models.items():
+        expected = shots.groupby(groups, observed=True)[xg_column].mean()
+        ax.plot(middle, expected, color=colour, marker=".", label=label)
+    ax.set_ylim(bottom=0)
+    ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
