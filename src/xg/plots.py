@@ -8,7 +8,7 @@ from mplsoccer import Pitch, VerticalPitch
 
 from xg.features import add_features
 from xg.model import predict_xg
-from xg.shots import summarise
+from xg.shots import official_minute, summarise
 
 
 def credit(fig: plt.Figure) -> None:
@@ -17,9 +17,9 @@ def credit(fig: plt.Figure) -> None:
     
     
 def xg_race(
-    ax: plt.Axes, 
-    shots: pd.DataFrame, 
-    colours: dict[str, str], 
+    ax: plt.Axes,
+    shots: pd.DataFrame,
+    colours: dict[str, str],
     end: float,
     column: str = "statsbomb_xg"
 ) -> None:
@@ -28,7 +28,7 @@ def xg_race(
     for team, colour in colours.items():
         team_shots = shots[shots["team"] == team].sort_values("clock")
         team_shots = team_shots.assign(total=team_shots[column].cumsum())
-        final_total = team_shots["total"].iloc[-1]
+        final_total = team_shots[column].sum()   # 0 for a team without a shot
 
         x = [0, *team_shots["clock"], end]
         y = [0, *team_shots["total"], final_total]
@@ -37,30 +37,32 @@ def xg_race(
         goals = team_shots[team_shots["goal"]]
         ax.scatter(goals["clock"], goals["total"], color=colour, s=60, zorder=3)
         for goal in goals.itertuples():
-            ax.annotate(f"{goal.minute + 1}'", (goal.clock, goal.total), xytext=(-6, 8), textcoords="offset points", ha="right", fontsize=9)
+            ax.annotate(official_minute(goal.period, goal.minute), (goal.clock, goal.total), xytext=(-6, 8), textcoords="offset points", ha="right", fontsize=9)
 
+    ax.margins(y=0.1)   # room above the last goal's minute
     ax.set_xlim(0, end)
     ax.set_ylim(bottom=0)
     ax.set_xlabel("Minutes played")
     ax.set_ylabel("Expected goals")
     ax.legend(loc="upper left")
-    
-    
+
+
 def shot_map(
-    pitch: Pitch, 
-    ax: plt.Axes, 
-    shots: pd.DataFrame, 
-    colour: str, 
-    team: str = ""
+    pitch: Pitch,
+    ax: plt.Axes,
+    shots: pd.DataFrame,
+    colour: str,
+    team: str = "",
+    column: str = "statsbomb_xg"
 ) -> None:
-    """Each shot as a circle where it was taken: the bigger the cicle, the higher its xG.
+    """Each shot as a circle where it was taken: the bigger the circle, the higher its xG (from 'column').
     Goals are filled in; everything else is an empty ring."""
     goal = shots["goal"]
-    size = 40 + 900 * shots["statsbomb_xg"]
+    size = 40 + 900 * shots[column]
     pitch.scatter(shots.loc[~goal, "x"], shots.loc[~goal, "y"], s=size[~goal], ax=ax, facecolors="none", edgecolors=colour, linewidths=2, label=f"{team} no goal".strip())
-    pitch.scatter(shots.loc[goal, "x"], shots.loc[goal, "y"], s=size[goal], ax=ax, color=colour, edgecolors="black", zorder=3, label=f"{team} goal".strip())    
-    
-    
+    pitch.scatter(shots.loc[goal, "x"], shots.loc[goal, "y"], s=size[goal], ax=ax, color=colour, edgecolors="black", zorder=3, label=f"{team} goal".strip())
+
+
 # Zone edges that follow the lines of the penalty area and the six-yard box.
 ZONES_X = [60, 90, 102, 108, 114, 120]
 ZONES_Y = [0, 18, 30, 36, 44, 50, 62, 80]
@@ -288,3 +290,21 @@ def passing_network(
         pitch.annotate(surname, (x, y), xytext=(0, -20), textcoords="offset points", ax=ax,
                        ha="center", va="center", fontsize=11, zorder=4,
                        bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.7, "pad": 1})
+
+
+def team_bars(ax: plt.Axes, numbers: pd.DataFrame, colours: dict[str, str]) -> None:
+    """Two teams' numbers (from report.team_numbers) as bars growing left and right from the middle.
+    Each row is scaled by itself: the two bars together are always equally long."""
+    (home, home_colour), (away, away_colour) = colours.items()
+    total = (numbers[home] + numbers[away]).replace(0, 1)
+    rows = range(len(numbers))
+    ax.barh(rows, -0.75 * numbers[home] / total, height=0.35, color=home_colour)
+    ax.barh(rows, 0.75 * numbers[away] / total, height=0.35, color=away_colour)
+    for row, (name, left, right) in enumerate(numbers[[home, away]].itertuples()):
+        digits = ".2f" if name.startswith("xG") else ".0f"
+        ax.text(0, row - 0.32, name, ha="center", fontsize=11)
+        ax.text(-1, row, f"{left:{digits}}", ha="left", va="center", fontsize=13)
+        ax.text(1, row, f"{right:{digits}}", ha="right", va="center", fontsize=13)
+    ax.set_xlim(-1.02, 1.02)
+    ax.set_ylim(len(numbers) - 0.5, -0.7)
+    ax.axis("off")

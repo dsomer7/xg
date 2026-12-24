@@ -7,6 +7,7 @@ import pandas as pd
 from xg.data import CACHE_DIR, cached_table, load_events, load_matches
 
 SHOOTOUT = 5   # the period number of a penalty shoot-out
+PERIOD_END = {1: 45, 2: 90, 3: 105, 4: 120}   # the official minute each period ends at
 PITCH_LENGTH = 120   # StatsBomb's pitch, in its own units (about a yard)
 PITCH_WIDTH = 80
 
@@ -75,6 +76,12 @@ def goals_by_team(events: pd.DataFrame) -> dict[str, int]:
 def flip(shots: pd.DataFrame) -> pd.DataFrame:
     """The same shots seen from the other end of the pitch: attacking right to left."""
     return shots.assign(x=PITCH_LENGTH - shots["x"], y=PITCH_WIDTH - shots["y"])
+
+
+def official_minute(period: int, minute: int) -> str:
+    """The minute as a scoreboard shows it: 23' for the 23rd, 45+2' for the second of stoppage time."""
+    end = PERIOD_END[period]
+    return f"{minute + 1}'" if minute < end else f"{end}+{minute - end + 1}'"
 
 
 def summarise(shots: pd.DataFrame, by) -> pd.DataFrame:
