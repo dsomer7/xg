@@ -3,7 +3,7 @@ import pytest
 import requests
 
 from xg import data
-from xg.data import load_json, match_clock
+from xg.data import load_json, load_nicknames, match_clock
 
 
 class FakeResponse:
@@ -57,3 +57,14 @@ def test_match_clock_carries_on_across_periods():
         }
     )
     assert list(match_clock(events)) == pytest.approx([0, 47.5, 47.5, 57.5])
+
+
+def test_load_nicknames_falls_back_to_the_full_name(monkeypatch):
+    lineups = [
+        {"lineup": [{"player_name": "Lionel Andrés Messi Cuccittini", "player_nickname": "Lionel Messi"}]},
+        {"lineup": [{"player_name": "Hugo Lloris", "player_nickname": None}]},
+    ]
+    monkeypatch.setattr(data, "load_json", lambda path: lineups)
+    assert load_nicknames(1) == {
+        "Lionel Andrés Messi Cuccittini": "Lionel Messi", "Hugo Lloris": "Hugo Lloris"
+    }

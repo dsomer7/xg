@@ -232,3 +232,30 @@ def situation_bars(ax: plt.Axes, table: pd.DataFrame, columns: dict[str, tuple[s
     ax.invert_yaxis()
     ax.set_xlabel("Goals, and xG added up")
     ax.legend()
+
+
+def pass_map(pitch: Pitch, ax: plt.Axes, passes: pd.DataFrame, colour: str) -> None:
+    """Each pass as an arrow from where it was played to where it ended: completed ones in 'colour',
+    failed ones in light grey underneath."""
+    groups = [("failed", ~passes["completed"], "silver", 1), ("completed", passes["completed"], colour, 3)]
+    for label, chosen, arrow_colour, layer in groups:
+        some = passes[chosen]
+        pitch.arrows(some["x"], some["y"], some["end_x"], some["end_y"], ax=ax, color=arrow_colour,
+                     width=1.5, headwidth=5, headlength=5, zorder=layer, label=f"{label} ({len(some)})")
+
+
+def pass_matrix(ax: plt.Axes, passes: pd.DataFrame, players: list[str], labels: list[str]) -> None:
+    """Completed passes between 'players' as a grid: a row for each passer, a column for each
+    recipient, a darker square for more passes."""
+    completed = passes[passes["completed"]]
+    counts = pd.crosstab(completed["player"], completed["recipient"])
+    counts = counts.reindex(index=players, columns=players, fill_value=0)
+    ax.imshow(counts, cmap="Greens", vmin=0, vmax=18)
+    for (row, column), number in np.ndenumerate(counts.to_numpy()):
+        if number > 0:
+            ax.text(column, row, number, ha="center", va="center", fontsize=8,
+                    color="white" if number > 10 else "black")
+    ax.set_xticks(range(len(players)), labels, rotation=45, ha="right")
+    ax.set_yticks(range(len(players)), labels)
+    ax.set_xlabel("to")
+    ax.set_ylabel("from")

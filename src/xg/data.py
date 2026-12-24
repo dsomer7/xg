@@ -54,6 +54,16 @@ def load_events(match_id: int) -> pd.DataFrame:
     return events
 
 
+def load_nicknames(match_id: int) -> dict[str, str]:
+    """The name each player of a match is known by ("Lionel Messi"), from their full name, the one
+    the events use ("Lionel Andrés Messi Cuccittini")."""
+    return {
+        player["player_name"]: player["player_nickname"] or player["player_name"]
+        for team in load_json(f"lineups/{match_id}.json")
+        for player in team["lineup"]
+    }
+
+
 def match_clock(events: pd.DataFrame) -> pd.Series:
     """Minutes played since kick-off, stoppage time included, half-time breaks left out.
     
