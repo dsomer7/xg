@@ -1,9 +1,16 @@
-import numpy as np 
-import pandas as pd 
+import numpy as np
+import pandas as pd
 import pytest
 
-from xg.evaluate import (brier_score, calibration_table, importance, improvement, mean_interval,
-                         scores, xg_by_situation)
+from xg.evaluate import (
+    brier_score,
+    calibration_table,
+    importance,
+    improvement,
+    mean_interval,
+    scores,
+    xg_by_situation,
+)
 from xg.logistic import log_loss
 from xg.model import fit_model
 
@@ -26,10 +33,12 @@ def test_calibration_table_groups_shots_by_their_xg():
     assert list(table["shots"]) == [10, 10]
     assert list(table["xg"]) == pytest.approx([0.1, 0.5])
     assert list(table["scored"]) == pytest.approx([0.1, 0.5])  # a perfectly calibrated "model"
-    
-    
+
+
 def test_xg_by_situation_adds_up_the_chosen_shots():
-    shots = pd.DataFrame({"goal": [True, False, False], "header": [True, True, False], "ours": [0.5, 0.25, 0.1]})
+    shots = pd.DataFrame(
+        {"goal": [True, False, False], "header": [True, True, False], "ours": [0.5, 0.25, 0.1]}
+    )
     everything = pd.Series(True, index=shots.index)
     table = xg_by_situation(shots, {"headers": shots["header"], "all": everything}, ["ours"])
     assert table.loc["headers", "shots"] == 2
@@ -58,8 +67,13 @@ def test_improvement_isnt_sure_about_a_change_that_means_nothing():
 
 def test_importance_finds_the_column_that_matters():
     rng = np.random.default_rng(0)
-    shots = pd.DataFrame({"match_id": np.repeat(np.arange(100), 20), "distance": rng.uniform(0, 30, 2000),
-                          "shirt_number": rng.integers(1, 24, size=2000)})
+    shots = pd.DataFrame(
+        {
+            "match_id": np.repeat(np.arange(100), 20),
+            "distance": rng.uniform(0, 30, 2000),
+            "shirt_number": rng.integers(1, 24, size=2000),
+        }
+    )
     shots["goal"] = rng.random(2000) < np.exp(-shots["distance"] / 10)
     features = ["distance", "shirt_number"]
     rises = importance(shots, features, fit_model, {name: [name] for name in features})

@@ -4,7 +4,7 @@ import pytest
 from xg import minutes as minutes_module
 from xg.minutes import load_minutes, minutes_played
 
-ELEVEN = [{"player": {"name": name}} for name in ["Ann", "Bea"]]   # two are enough
+ELEVEN = [{"player": {"name": name}} for name in ["Ann", "Bea"]]  # two are enough
 
 
 def events_table(rows: list[tuple]) -> pd.DataFrame:
@@ -12,8 +12,15 @@ def events_table(rows: list[tuple]) -> pd.DataFrame:
     Ann and Bea; the match has 48 minutes in the first half and 50 in the second."""
     start = [(1, 0, 0.0, "Starting XI", None, None, None)]
     end = [(1, 47, 48.0, "Half End", None, None, None), (2, 94, 98.0, "Half End", None, None, None)]
-    columns = ["period", "minute", "clock", "type_name", "player_name", "substitution_replacement_name",
-               "foul_committed_card_name"]
+    columns = [
+        "period",
+        "minute",
+        "clock",
+        "type_name",
+        "player_name",
+        "substitution_replacement_name",
+        "foul_committed_card_name",
+    ]
     events = pd.DataFrame(start + rows + end, columns=columns).sort_values("clock", kind="stable")
     return events.assign(team_name="A", tactics_lineup=[ELEVEN] * len(events))
 
@@ -38,8 +45,12 @@ def test_coming_on_in_stoppage_time_is_no_official_minute():
 
 
 def test_a_red_card_ends_the_match_for_the_player():
-    table = played([(1, 30, 30.0, "Foul Committed", "Ann", None, "Second Yellow"),
-                    (1, 40, 40.0, "Foul Committed", "Bea", None, "Yellow Card")])
+    table = played(
+        [
+            (1, 30, 30.0, "Foul Committed", "Ann", None, "Second Yellow"),
+            (1, 40, 40.0, "Foul Committed", "Bea", None, "Yellow Card"),
+        ]
+    )
     assert table == {"Ann": (30, 30.0), "Bea": (90, 98.0)}
 
 
@@ -57,8 +68,11 @@ def test_leaving_injured_without_coming_back():
 
 
 def test_extra_time_counts_and_the_shootout_does_not():
-    extra = [(3, 105, 114.0, "Half End", None, None, None), (4, 121, 131.0, "Half End", None, None, None),
-             (5, 121, 140.0, "Shot", "Ann", None, None)]
+    extra = [
+        (3, 105, 114.0, "Half End", None, None, None),
+        (4, 121, 131.0, "Half End", None, None, None),
+        (5, 121, 140.0, "Shot", "Ann", None, None),
+    ]
     assert played(extra)["Ann"] == (120, 131.0)
 
 

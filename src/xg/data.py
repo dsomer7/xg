@@ -4,13 +4,12 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
-import pandas as pd 
+import pandas as pd
 import requests
 
 # StatsBomb's open data on GitHub, frozen at one version (a commit) so the numbers never change.
 DATA_URL = (
-    "https://raw.githubusercontent.com/statsbomb/open-data/"
-    "4b73468fc5b0f1950f9f66fada70ad3a4f9327cb/data"
+    "https://raw.githubusercontent.com/statsbomb/open-data/4b73468fc5b0f1950f9f66fada70ad3a4f9327cb/data"
 )
 CACHE_DIR = Path("data")
 
@@ -89,8 +88,9 @@ def load_nicknames(match_id: int) -> dict[str, str]:
 
 def match_clock(events: pd.DataFrame) -> pd.Series:
     """Minutes played since kick-off, stoppage time included, half-time breaks left out.
-    
-    Each event's 'timestamp' starts again from zero in every period, so we add up how long the earlier periods lasted (until each one's last event).
+
+    Each event's 'timestamp' starts again from zero in every period, so we add up how long the earlier
+    periods lasted (until each one's last event).
     """
     in_period = pd.to_timedelta(events["timestamp"]).dt.total_seconds() / 60
     period_length = in_period.groupby(events["period"]).max()

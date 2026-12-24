@@ -8,7 +8,7 @@ from xg.data import CACHE_DIR, cached_table, load_events, load_matches
 from xg.networks import RED_CARDS
 from xg.shots import PERIOD_END, SHOOTOUT
 
-MINUTES_DIR = CACHE_DIR / "minutes-v1"   # a new number whenever minutes_played changes
+MINUTES_DIR = CACHE_DIR / "minutes-v1"  # a new number whenever minutes_played changes
 
 
 def stays(events: pd.DataFrame) -> pd.DataFrame:
@@ -17,11 +17,11 @@ def stays(events: pd.DataFrame) -> pd.DataFrame:
     events = events[events["period"] != SHOOTOUT]
     minute = events["minute"].clip(upper=events["period"].map(PERIOD_END))
     end = (PERIOD_END[events["period"].max()], events["clock"].max())
-    on = {}   # who is on the pitch now: (team, player) -> since when
+    on = {}  # who is on the pitch now: (team, player) -> since when
     rows = []
 
     def leave(player: tuple[str, str], now: tuple[float, float]) -> None:
-        if player in on:   # a substitute can be sent off without having played
+        if player in on:  # a substitute can be sent off without having played
             since = on.pop(player)
             rows.append((*player, since[0], now[0], since[1], now[1]))
 
@@ -37,8 +37,10 @@ def stays(events: pd.DataFrame) -> pd.DataFrame:
             leave((team, player), now)
         elif kind == "Player On":
             on[team, player] = now
-        elif (event.get("foul_committed_card_name") in RED_CARDS
-              or event.get("bad_behaviour_card_name") in RED_CARDS):
+        elif (
+            event.get("foul_committed_card_name") in RED_CARDS
+            or event.get("bad_behaviour_card_name") in RED_CARDS
+        ):
             leave((team, player), now)
     for player in list(on):
         leave(player, end)
@@ -64,7 +66,9 @@ def load_minutes(competition_id: int, season_id: int, cache_dir: Path = MINUTES_
     def make() -> pd.DataFrame:
         print(f"Working out the minutes of competition {competition_id}, season {season_id}...")
         matches = load_matches(competition_id, season_id)
-        return pd.concat([minutes_played(load_events(match)).assign(match_id=match)
-                          for match in matches["match_id"]], ignore_index=True)
+        return pd.concat(
+            [minutes_played(load_events(match)).assign(match_id=match) for match in matches["match_id"]],
+            ignore_index=True,
+        )
 
     return cached_table(cache_dir / f"{competition_id}-{season_id}.pkl", make)

@@ -11,11 +11,11 @@ class UserError(Exception):
 
 @dataclass(frozen=True)
 class Config:
-    model: str = "models/xg.pkl"   # where 'xg train' saves the model, and the others look for it
-    reports: str = "reports"       # the folder for --report without a folder
-    home: str = "tab:blue"         # colours for teams that aren't in 'colours'
+    model: str = "models/xg.pkl"  # where 'xg train' saves the model, and the others look for it
+    reports: str = "reports"  # the folder for --report without a folder
+    home: str = "tab:blue"  # colours for teams that aren't in 'colours'
     away: str = "tab:red"
-    colours: dict[str, str] = field(default_factory=dict)   # team -> colour
+    colours: dict[str, str] = field(default_factory=dict)  # team -> colour
 
 
 def load_config(path: Path = Path("xg.toml")) -> Config:
@@ -28,6 +28,7 @@ def load_config(path: Path = Path("xg.toml")) -> Config:
         raise UserError(f"{path} isn't valid TOML: {error}") from error
     known = {setting.name for setting in fields(Config)}
     if unknown := set(settings) - known:
-        raise UserError(f"{path}: unknown setting {', '.join(sorted(unknown))}. "
-                        f"There are: {', '.join(sorted(known))}")
+        raise UserError(
+            f"{path}: unknown setting {', '.join(sorted(unknown))}. There are: {', '.join(sorted(known))}"
+        )
     return Config(**settings)

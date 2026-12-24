@@ -1,8 +1,8 @@
 """Drawing: every plot we make, in one place."""
 
-import matplotlib.pyplot as plt 
-import numpy as np 
-import pandas as pd 
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 from matplotlib.ticker import PercentFormatter
 from mplsoccer import Pitch, VerticalPitch
 
@@ -14,21 +14,17 @@ from xg.shots import official_minute, summarise
 def credit(fig: plt.Figure) -> None:
     """StatsBomb asks everyone who publishes their data to name them as the source."""
     fig.text(0.98, 0.01, "Data: StatsBomb open data", ha="right", fontsize=8)
-    
-    
+
+
 def xg_race(
-    ax: plt.Axes,
-    shots: pd.DataFrame,
-    colours: dict[str, str],
-    end: float,
-    column: str = "statsbomb_xg"
+    ax: plt.Axes, shots: pd.DataFrame, colours: dict[str, str], end: float, column: str = "statsbomb_xg"
 ) -> None:
     """Each team's xG (from 'column') added up over the match: a staircase with one step per shot.
     Goals are marked with a dot and the minute they were scored in."""
     for team, colour in colours.items():
         team_shots = shots[shots["team"] == team].sort_values("clock")
         team_shots = team_shots.assign(total=team_shots[column].cumsum())
-        final_total = team_shots[column].sum()   # 0 for a team without a shot
+        final_total = team_shots[column].sum()  # 0 for a team without a shot
 
         x = [0, *team_shots["clock"], end]
         y = [0, *team_shots["total"], final_total]
@@ -37,9 +33,16 @@ def xg_race(
         goals = team_shots[team_shots["goal"]]
         ax.scatter(goals["clock"], goals["total"], color=colour, s=60, zorder=3)
         for goal in goals.itertuples():
-            ax.annotate(official_minute(goal.period, goal.minute), (goal.clock, goal.total), xytext=(-6, 8), textcoords="offset points", ha="right", fontsize=9)
+            ax.annotate(
+                official_minute(goal.period, goal.minute),
+                (goal.clock, goal.total),
+                xytext=(-6, 8),
+                textcoords="offset points",
+                ha="right",
+                fontsize=9,
+            )
 
-    ax.margins(y=0.1)   # room above the last goal's minute
+    ax.margins(y=0.1)  # room above the last goal's minute
     ax.set_xlim(0, end)
     ax.set_ylim(bottom=0)
     ax.set_xlabel("Minutes played")
@@ -48,19 +51,32 @@ def xg_race(
 
 
 def shot_map(
-    pitch: Pitch,
-    ax: plt.Axes,
-    shots: pd.DataFrame,
-    colour: str,
-    team: str = "",
-    column: str = "statsbomb_xg"
+    pitch: Pitch, ax: plt.Axes, shots: pd.DataFrame, colour: str, team: str = "", column: str = "statsbomb_xg"
 ) -> None:
     """Each shot as a circle where it was taken: the bigger the circle, the higher its xG (from 'column').
     Goals are filled in; everything else is an empty ring."""
     goal = shots["goal"]
     size = 40 + 900 * shots[column]
-    pitch.scatter(shots.loc[~goal, "x"], shots.loc[~goal, "y"], s=size[~goal], ax=ax, facecolors="none", edgecolors=colour, linewidths=2, label=f"{team} no goal".strip())
-    pitch.scatter(shots.loc[goal, "x"], shots.loc[goal, "y"], s=size[goal], ax=ax, color=colour, edgecolors="black", zorder=3, label=f"{team} goal".strip())
+    pitch.scatter(
+        shots.loc[~goal, "x"],
+        shots.loc[~goal, "y"],
+        s=size[~goal],
+        ax=ax,
+        facecolors="none",
+        edgecolors=colour,
+        linewidths=2,
+        label=f"{team} no goal".strip(),
+    )
+    pitch.scatter(
+        shots.loc[goal, "x"],
+        shots.loc[goal, "y"],
+        s=size[goal],
+        ax=ax,
+        color=colour,
+        edgecolors="black",
+        zorder=3,
+        label=f"{team} goal".strip(),
+    )
 
 
 # Zone edges that follow the lines of the penalty area and the six-yard box.
@@ -69,11 +85,7 @@ ZONES_Y = [0, 18, 30, 36, 44, 50, 62, 80]
 
 
 def zone_map(
-    pitch: VerticalPitch, 
-    ax: plt.Axes, 
-    shots: pd.DataFrame, 
-    statistic: str,
-    min_shots: int = 10
+    pitch: VerticalPitch, ax: plt.Axes, shots: pd.DataFrame, statistic: str, min_shots: int = 10
 ) -> None:
     """Split the attacking half into zones and colour each by its shots: statistic "count"
     (how many) or "conversion" (the share that went in, for zones with at least 'min_shots')."""
@@ -82,20 +94,18 @@ def zone_map(
     if statistic == "count":
         stats, label = counts, "{:.0f}"
     else:
-        stats = pitch.bin_statistic(shots["x"], shots["y"], values=shots["goal"].astype(float),
-                                    statistic="mean", bins=bins)
+        stats = pitch.bin_statistic(
+            shots["x"], shots["y"], values=shots["goal"].astype(float), statistic="mean", bins=bins
+        )
         stats["statistic"][counts["statistic"] < min_shots] = np.nan
         label = "{:.0%}"
     pitch.heatmap(stats, ax=ax, cmap="Greens", edgecolors="white")
-    pitch.label_heatmap(stats, ax=ax, str_format=label, fontsize=10, ha="center", va="center", exclude_nan=True)
-    
-    
-def conversion_curve(
-    ax: plt.Axes, 
-    shots: pd.DataFrame, 
-    column: str, 
-    label: str
-) -> None:
+    pitch.label_heatmap(
+        stats, ax=ax, str_format=label, fontsize=10, ha="center", va="center", exclude_nan=True
+    )
+
+
+def conversion_curve(ax: plt.Axes, shots: pd.DataFrame, column: str, label: str) -> None:
     """The share of shots that went in against 'column', in ten groups of equal size.
     Dots with error bars: what happened. Line: StatsBomb's average xG for the same shots."""
     groups = pd.qcut(shots[column], q=10)
@@ -109,8 +119,8 @@ def conversion_curve(
     ax.set_ylim(bottom=0)
     ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
     ax.legend()
-    
-    
+
+
 XG_LEVELS = [0, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5, 1]
 
 
@@ -124,31 +134,22 @@ def xg_map(ax: plt.Axes, model) -> None:
     ax.contourf(y, x, xg, levels=XG_LEVELS, cmap="Greens", zorder=1)
     lines = ax.contour(y, x, xg, levels=XG_LEVELS[1:-1], colors="black", linewidths=0.8, zorder=1)
     ax.clabel(lines, fmt=lambda level: f"{level:.0%}", fontsize=9)
-    
-    
-def calibration_curve(
-    ax: plt.Axes, 
-    table: pd.DataFrame, 
-    label: str, 
-    colour: str
-)-> None:
+
+
+def calibration_curve(ax: plt.Axes, table: pd.DataFrame, label: str, colour: str) -> None:
     """A calibration table from evaluate.calibration_table: the share scored against the average
     xG, group by group. A well-calibrated model's dots lie on the diagonal."""
-    ax.errorbar(table["xg"], table["scored"], yerr=table["error"], fmt="o-", capsize=3,
-                color=colour, label=label)
+    ax.errorbar(
+        table["xg"], table["scored"], yerr=table["error"], fmt="o-", capsize=3, color=colour, label=label
+    )
     ax.set_xlabel("Average xG of the group")
     ax.set_ylabel("Share of the group's shots that went in")
     ax.xaxis.set_major_formatter(PercentFormatter(1, decimals=0))
     ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
-    
-    
+
+
 def scoreline_grid(
-    ax: plt.Axes, 
-    goals: pd.DataFrame, 
-    home: str, 
-    away: str, 
-    actual: tuple[int, int],
-    most: int = 5
+    ax: plt.Axes, goals: pd.DataFrame, home: str, away: str, actual: tuple[int, int], most: int = 5
 ) -> None:
     """How often each scoreline came up in a match's simulations, up to 'most' goals a side.
     The real score is outlined."""
@@ -156,20 +157,23 @@ def scoreline_grid(
     chances = chances.reindex(index=range(most + 1), columns=range(most + 1), fill_value=0)
     ax.imshow(chances, cmap="Greens", origin="lower")
     for (home_goals, away_goals), chance in np.ndenumerate(chances.to_numpy()):
-        ax.text(away_goals, home_goals, f"{chance:.1%}", ha="center", va="center", fontsize=9,
-                color="white" if chance > 0.1 else "black")
-    ax.add_patch(plt.Rectangle((actual[1] - 0.5, actual[0] - 0.5), 1, 1, fill=False,
-                               edgecolor="black", linewidth=2))
+        ax.text(
+            away_goals,
+            home_goals,
+            f"{chance:.1%}",
+            ha="center",
+            va="center",
+            fontsize=9,
+            color="white" if chance > 0.1 else "black",
+        )
+    ax.add_patch(
+        plt.Rectangle((actual[1] - 0.5, actual[0] - 0.5), 1, 1, fill=False, edgecolor="black", linewidth=2)
+    )
     ax.set_xlabel(f"{away} goals")
     ax.set_ylabel(f"{home} goals")
 
 
-def freeze_frame(
-    pitch: Pitch,
-    ax: plt.Axes,
-    shot: pd.Series,
-    players: pd.DataFrame
-) -> None:
+def freeze_frame(pitch: Pitch, ax: plt.Axes, shot: pd.Series, players: pd.DataFrame) -> None:
     """One shot at the moment it was struck: the ball, the triangle from it to the two posts, and
     everyone in 'players' (rows of freeze.players_in_frames) who belongs to this shot."""
     frame = players[players["id"] == shot["id"]]
@@ -181,18 +185,32 @@ def freeze_frame(
     ]
     pitch.goal_angle(shot["x"], shot["y"], ax=ax, color="gold", alpha=0.4, zorder=1)
     for label, chosen, colour, marker in groups:
-        pitch.scatter(frame.loc[chosen, "x"], frame.loc[chosen, "y"], ax=ax, s=110, color=colour,
-                      marker=marker, edgecolors="black", zorder=3, label=label)
-    pitch.scatter(shot["x"], shot["y"], ax=ax, s=170, marker="*", color="white", edgecolors="black",
-                  zorder=4, label="the shot")
+        pitch.scatter(
+            frame.loc[chosen, "x"],
+            frame.loc[chosen, "y"],
+            ax=ax,
+            s=110,
+            color=colour,
+            marker=marker,
+            edgecolors="black",
+            zorder=3,
+            label=label,
+        )
+    pitch.scatter(
+        shot["x"],
+        shot["y"],
+        ax=ax,
+        s=170,
+        marker="*",
+        color="white",
+        edgecolors="black",
+        zorder=4,
+        label="the shot",
+    )
 
 
 def goals_and_xg(
-    ax: plt.Axes,
-    shots: pd.DataFrame,
-    column: str,
-    groups: pd.Series,
-    models: dict[str, tuple[str, str]]
+    ax: plt.Axes, shots: pd.DataFrame, column: str, groups: pd.Series, models: dict[str, tuple[str, str]]
 ) -> None:
     """What happened against what models expected, group by group along 'column'. Dots with error
     bars: the share of shots that went in. Lines: the average xG in each of the 'models', a dict of
@@ -200,8 +218,9 @@ def goals_and_xg(
     table = summarise(shots, groups)
     middle = shots.groupby(groups, observed=True)[column].mean()
     error = np.sqrt(table["conversion"] * (1 - table["conversion"]) / table["shots"])
-    ax.errorbar(middle, table["conversion"], yerr=error, fmt="o", color="black", capsize=3,
-                label="share scored")
+    ax.errorbar(
+        middle, table["conversion"], yerr=error, fmt="o", color="black", capsize=3, label="share scored"
+    )
     for xg_column, (label, colour) in models.items():
         expected = shots.groupby(groups, observed=True)[xg_column].mean()
         ax.plot(middle, expected, color=colour, marker=".", label=label)
@@ -242,8 +261,19 @@ def pass_map(pitch: Pitch, ax: plt.Axes, passes: pd.DataFrame, colour: str) -> N
     groups = [("failed", ~passes["completed"], "silver", 1), ("completed", passes["completed"], colour, 3)]
     for label, chosen, arrow_colour, layer in groups:
         some = passes[chosen]
-        pitch.arrows(some["x"], some["y"], some["end_x"], some["end_y"], ax=ax, color=arrow_colour,
-                     width=1.5, headwidth=5, headlength=5, zorder=layer, label=f"{label} ({len(some)})")
+        pitch.arrows(
+            some["x"],
+            some["y"],
+            some["end_x"],
+            some["end_y"],
+            ax=ax,
+            color=arrow_colour,
+            width=1.5,
+            headwidth=5,
+            headlength=5,
+            zorder=layer,
+            label=f"{label} ({len(some)})",
+        )
 
 
 def pass_matrix(ax: plt.Axes, passes: pd.DataFrame, players: list[str], labels: list[str]) -> None:
@@ -255,8 +285,15 @@ def pass_matrix(ax: plt.Axes, passes: pd.DataFrame, players: list[str], labels: 
     ax.imshow(counts, cmap="Greens", vmin=0, vmax=18)
     for (row, column), number in np.ndenumerate(counts.to_numpy()):
         if number > 0:
-            ax.text(column, row, number, ha="center", va="center", fontsize=8,
-                    color="white" if number > 10 else "black")
+            ax.text(
+                column,
+                row,
+                number,
+                ha="center",
+                va="center",
+                fontsize=8,
+                color="white" if number > 10 else "black",
+            )
     ax.set_xticks(range(len(players)), labels, rotation=45, ha="right")
     ax.set_yticks(range(len(players)), labels)
     ax.set_xlabel("to")
@@ -272,7 +309,7 @@ def passing_network(
     names: dict[str, str],
     colour: str,
     fewest: float = 5,
-    width: float = 0.5
+    width: float = 0.5,
 ) -> None:
     """A team as a network: a dot at each player's average position (from networks.positions), bigger
     for more touches, and a line for each pair (from networks.links), thicker for more passes
@@ -281,15 +318,40 @@ def passing_network(
     per_90 = 90 / minutes
     drawn = pairs[pairs["passes"] * per_90 >= fewest]
     one, other = spots.loc[drawn["one"]], spots.loc[drawn["other"]]
-    pitch.lines(one["x"], one["y"], other["x"], other["y"], ax=ax, color=colour, alpha=0.5,
-                lw=width * drawn["passes"] * per_90, zorder=2)
-    pitch.scatter(spots["x"], spots["y"], ax=ax, s=8 * spots["touches"] * per_90, color=colour,
-                  edgecolors="black", zorder=3)
+    pitch.lines(
+        one["x"],
+        one["y"],
+        other["x"],
+        other["y"],
+        ax=ax,
+        color=colour,
+        alpha=0.5,
+        lw=width * drawn["passes"] * per_90,
+        zorder=2,
+    )
+    pitch.scatter(
+        spots["x"],
+        spots["y"],
+        ax=ax,
+        s=8 * spots["touches"] * per_90,
+        color=colour,
+        edgecolors="black",
+        zorder=3,
+    )
     for player, x, y in spots[["x", "y"]].itertuples():
         surname = names[player].split(" ", 1)[-1]
-        pitch.annotate(surname, (x, y), xytext=(0, -20), textcoords="offset points", ax=ax,
-                       ha="center", va="center", fontsize=11, zorder=4,
-                       bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.7, "pad": 1})
+        pitch.annotate(
+            surname,
+            (x, y),
+            xytext=(0, -20),
+            textcoords="offset points",
+            ax=ax,
+            ha="center",
+            va="center",
+            fontsize=11,
+            zorder=4,
+            bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.7, "pad": 1},
+        )
 
 
 def team_bars(ax: plt.Axes, numbers: pd.DataFrame, colours: dict[str, str]) -> None:
@@ -330,9 +392,12 @@ def per_90_bars(ax: plt.Axes, table: pd.DataFrame, names: dict[str, str], player
     rows = np.arange(len(table))
     colours = [colour if name == player else "silver" for name in table.index]
     ax.barh(rows, table["xg_90"], height=0.6, color=colours)
-    ax.hlines(rows, table["xg_90_low"], table["xg_90_high"], color="black", linewidth=1.5, label="95% interval")
-    ax.scatter(table["goals_90"], rows, marker="D", s=35, color="white", edgecolors="black", zorder=3,
-               label="goals")
+    ax.hlines(
+        rows, table["xg_90_low"], table["xg_90_high"], color="black", linewidth=1.5, label="95% interval"
+    )
+    ax.scatter(
+        table["goals_90"], rows, marker="D", s=35, color="white", edgecolors="black", zorder=3, label="goals"
+    )
     ax.set_yticks(rows, [f"{names[name]} ({minutes:.0f} min)" for name, minutes in table["minutes"].items()])
     ax.invert_yaxis()
     ax.set_xlim(left=-0.01)

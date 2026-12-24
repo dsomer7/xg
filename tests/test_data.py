@@ -47,8 +47,8 @@ def test_load_json_caches_nothing_when_the_download_fails(tmp_path, monkeypatch)
     with pytest.raises(requests.HTTPError):
         load_json("events/3.json", tmp_path)
     assert not (tmp_path / "events" / "3.json").exists()
-    
-    
+
+
 def test_match_clock_carries_on_across_periods():
     events = pd.DataFrame(
         {
@@ -66,7 +66,8 @@ def test_load_nicknames_falls_back_to_the_full_name(monkeypatch):
     ]
     monkeypatch.setattr(data, "load_json", lambda path: lineups)
     assert load_nicknames(1) == {
-        "Lionel Andrés Messi Cuccittini": "Lionel Messi", "Hugo Lloris": "Hugo Lloris"
+        "Lionel Andrés Messi Cuccittini": "Lionel Messi",
+        "Hugo Lloris": "Hugo Lloris",
     }
 
 
@@ -87,8 +88,10 @@ def test_find_match_looks_through_the_seasons(monkeypatch):
     files = {
         "competitions.json": [{"competition_id": 1, "season_id": 1}, {"competition_id": 2, "season_id": 5}],
         "matches/1/1.json": [{"match_id": 10, "match_date": "2020-01-01", "kick_off": "20:00"}],
-        "matches/2/5.json": [{"match_id": 20, "match_date": "2020-01-02", "kick_off": "20:00"},
-                             {"match_id": 21, "match_date": "2020-01-03", "kick_off": "20:00"}],
+        "matches/2/5.json": [
+            {"match_id": 20, "match_date": "2020-01-02", "kick_off": "20:00"},
+            {"match_id": 21, "match_date": "2020-01-03", "kick_off": "20:00"},
+        ],
     }
     monkeypatch.setattr(data, "load_json", lambda path: files[path])
     assert find_match(21)["match_date"] == "2020-01-03"

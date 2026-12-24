@@ -11,8 +11,8 @@ from xg.passes import passes_from_events
 from xg.shots import SHOOTOUT
 
 RED_CARDS = ["Red Card", "Second Yellow"]
-ELEVEN = 11   # players in a team, so in a network
-OPENINGS_DIR = CACHE_DIR / "openings-v1"   # a new number whenever opening_passes changes
+ELEVEN = 11  # players in a team, so in a network
+OPENINGS_DIR = CACHE_DIR / "openings-v1"  # a new number whenever opening_passes changes
 
 
 def first_changes(events: pd.DataFrame) -> dict[str, float]:
@@ -21,7 +21,7 @@ def first_changes(events: pd.DataFrame) -> dict[str, float]:
     events = events[events["period"] != SHOOTOUT]
     changed = events["type_name"] == "Substitution"
     for column in ["foul_committed_card_name", "bad_behaviour_card_name"]:
-        if column in events:   # no cards of this kind in the match: no column
+        if column in events:  # no cards of this kind in the match: no column
             changed = changed | events[column].isin(RED_CARDS)
     first = events[changed].groupby("team_name")["clock"].min()
     return {team: float(first.get(team, events["clock"].max())) for team in events["team_name"].unique()}
@@ -38,10 +38,12 @@ def positions(passes: pd.DataFrame) -> pd.DataFrame:
 
 def links(passes: pd.DataFrame) -> pd.DataFrame:
     """How many of these completed passes went between each two players, in either direction."""
-    pairs = pd.DataFrame({
-        "one": passes[["player", "recipient"]].min(axis=1),
-        "other": passes[["player", "recipient"]].max(axis=1),
-    })
+    pairs = pd.DataFrame(
+        {
+            "one": passes[["player", "recipient"]].min(axis=1),
+            "other": passes[["player", "recipient"]].max(axis=1),
+        }
+    )
     return pairs.groupby(["one", "other"]).size().reset_index(name="passes")
 
 
@@ -63,13 +65,15 @@ def pass_graph(passes: pd.DataFrame) -> nx.DiGraph:
 
 def centralities(graph: nx.DiGraph) -> pd.DataFrame:
     """Five answers to "how central is this player?", one column each."""
-    return pd.DataFrame({
-        "given": dict(graph.out_degree(weight="passes")),
-        "received": dict(graph.in_degree(weight="passes")),
-        "betweenness": nx.betweenness_centrality(graph, weight="distance"),
-        "eigenvector": nx.eigenvector_centrality(graph, weight="passes", max_iter=1000),
-        "pagerank": nx.pagerank(graph, weight="passes"),
-    })
+    return pd.DataFrame(
+        {
+            "given": dict(graph.out_degree(weight="passes")),
+            "received": dict(graph.in_degree(weight="passes")),
+            "betweenness": nx.betweenness_centrality(graph, weight="distance"),
+            "eigenvector": nx.eigenvector_centrality(graph, weight="passes", max_iter=1000),
+            "pagerank": nx.pagerank(graph, weight="passes"),
+        }
+    )
 
 
 def hub_chances(passes: pd.DataFrame, samples: int = 500, seed: int = 0) -> pd.DataFrame:
@@ -89,7 +93,9 @@ def load_openings(competition_id: int, season_id: int, cache_dir: Path = OPENING
     def make() -> pd.DataFrame:
         print(f"Working out the passes of competition {competition_id}, season {season_id}...")
         matches = load_matches(competition_id, season_id)
-        return pd.concat([opening_passes(load_events(match)) for match in matches["match_id"]], ignore_index=True)
+        return pd.concat(
+            [opening_passes(load_events(match)) for match in matches["match_id"]], ignore_index=True
+        )
 
     return cached_table(cache_dir / f"{competition_id}-{season_id}.pkl", make)
 
@@ -118,18 +124,22 @@ def compare_teams(passes: pd.DataFrame, size: int = 50, draws: int = 100, seed: 
         if len(own) < size:
             continue
         numbers, _ = pd.factorize(pd.concat([own["player"], own["recipient"]]))
-        passer, recipient = numbers[:len(own)], numbers[len(own):]
+        passer, recipient = numbers[: len(own)], numbers[len(own) :]
         samples = [rng.permutation(len(own))[:size] for _ in range(draws)]
-        rows.append({
-            "match_id": match_id,
-            "team": team,
-            "passes": len(own),
-            "per_90": 90 * len(own) / own["minutes"].iloc[0],
-            "density": density(passer, recipient),
-            "fair_density": np.mean([density(passer[some], recipient[some]) for some in samples]),
-            "centralisation": centralisation(passer, recipient),
-            "fair_centralisation": np.mean([centralisation(passer[some], recipient[some]) for some in samples]),
-        })
+        rows.append(
+            {
+                "match_id": match_id,
+                "team": team,
+                "passes": len(own),
+                "per_90": 90 * len(own) / own["minutes"].iloc[0],
+                "density": density(passer, recipient),
+                "fair_density": np.mean([density(passer[some], recipient[some]) for some in samples]),
+                "centralisation": centralisation(passer, recipient),
+                "fair_centralisation": np.mean(
+                    [centralisation(passer[some], recipient[some]) for some in samples]
+                ),
+            }
+        )
     return pd.DataFrame(rows)
 
 

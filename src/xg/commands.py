@@ -56,8 +56,10 @@ def train(args: argparse.Namespace, config: Config) -> None:
     penalties = everything[everything["shot_type"] == "Penalty"]
     if penalties.empty:
         raise UserError("these seasons have no penalty to learn from: add another one")
-    print(f"{', '.join(seasons)}: {shots['match_id'].nunique()} matches, {len(shots)} shots, "
-          f"{shots['goal'].sum()} goals. {penalties['goal'].sum()} of {len(penalties)} penalties scored")
+    print(
+        f"{', '.join(seasons)}: {shots['match_id'].nunique()} matches, {len(shots)} shots, "
+        f"{shots['goal'].sum()} goals. {penalties['goal'].sum()} of {len(penalties)} penalties scored"
+    )
 
     fit = MODELS[args.model]
     xg = {
@@ -68,8 +70,12 @@ def train(args: argparse.Namespace, config: Config) -> None:
     print("On matches it didn't learn from (cross-validation):")
     print(pd.DataFrame({name: scores(shots["goal"], p) for name, p in xg.items()}).T.round(4).to_string())
 
-    info = {"kind": args.model, "competitions": list(seasons), "shots": len(shots),
-            "matches": sorted(int(match_id) for match_id in everything["match_id"].unique())}
+    info = {
+        "kind": args.model,
+        "competitions": list(seasons),
+        "shots": len(shots),
+        "matches": sorted(int(match_id) for match_id in everything["match_id"].unique()),
+    }
     path = Path(args.out or config.model)
     save_model(path, SavedModel(fit(shots, FEATURES), float(penalties["goal"].mean()), info))
     print(f"Trained on all of them and saved in {path}")
@@ -82,8 +88,10 @@ def match(args: argparse.Namespace, config: Config) -> None:
         raise UserError(f"the open data has no match {args.match_id}: 'xg matches' helps you find one")
     events, names = load_events(args.match_id), load_nicknames(args.match_id)
     teams = [game["home_team"], game["away_team"]]
-    print(f"{teams[0]} {game['home_score']}-{game['away_score']} {teams[1]}, "
-          f"{game['competition_competition_name']} {game['season_season_name']}, {game['match_date']}")
+    print(
+        f"{teams[0]} {game['home_score']}-{game['away_score']} {teams[1]}, "
+        f"{game['competition_competition_name']} {game['season_season_name']}, {game['match_date']}"
+    )
     goals = scorers(events, names)
     for team in teams:
         print(f"  {team}: {'; '.join(goals[team]) or 'no goals'}")
@@ -101,8 +109,9 @@ def find_player(wanted: str, names: dict[str, str]) -> str:
     """The full name of the one player whose nickname or full name contains 'wanted'. A nickname that
     is exactly 'wanted' wins over longer ones."""
     exact = [full for full, nickname in names.items() if nickname.casefold() == wanted.casefold()]
-    found = exact or [full for full, nickname in names.items()
-                      if wanted.casefold() in f"{nickname}\n{full}".casefold()]
+    found = exact or [
+        full for full, nickname in names.items() if wanted.casefold() in f"{nickname}\n{full}".casefold()
+    ]
     if not found:
         raise UserError(f"no player called '{wanted}' in this season")
     if len(found) > 1:
@@ -121,7 +130,7 @@ def player(args: argparse.Namespace, config: Config) -> None:
     own = minutes[minutes["player"] == who]
     if own.empty:
         raise UserError(f"{names[who]} never played in {season}")
-    team = own.groupby("team")["minutes"].sum().idxmax()   # after a transfer: where he played more
+    team = own.groupby("team")["minutes"].sum().idxmax()  # after a transfer: where he played more
 
     shots = rate_shots(load_shots({season: args.season}), saved.model, saved.penalty_xg)
     games = match_by_match(shots, minutes)

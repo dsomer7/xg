@@ -1,16 +1,16 @@
 """What an xG model knows about a shot: where it was taken from, who stood in the way, and how the
 ball got there."""
 
-import numpy as np 
-import pandas as pd 
+import numpy as np
+import pandas as pd
 
 from xg.freeze import players_in_frames
 from xg.shots import load_shots
 
 GOAL_X = 120.0  # the goal line
-GOAL_Y = 40.0   # the middle of the goal
-GOAL_WIDTH = 8.0   # between the posts, from y = 36 to y = 44
-FAR = 10.0   # a defender further away than this makes no difference to the shooter
+GOAL_Y = 40.0  # the middle of the goal
+GOAL_WIDTH = 8.0  # between the posts, from y = 36 to y = 44
+FAR = 10.0  # a defender further away than this makes no difference to the shooter
 
 # The features of our best model, by where they come from.
 LOCATION = ["distance", "angle"]
@@ -65,7 +65,11 @@ def add_player_features(shots: pd.DataFrame, players: pd.DataFrame) -> pd.DataFr
     has_frame = shots["freeze_frame"].notna()
     return shots.assign(
         defenders_in_cone=shots["id"].map(defenders["in_cone"].sum()).fillna(0).where(has_frame),
-        nearest_defender=shots["id"].map(defenders["to_ball"].min()).fillna(FAR).clip(upper=FAR).where(has_frame),
+        nearest_defender=shots["id"]
+        .map(defenders["to_ball"].min())
+        .fillna(FAR)
+        .clip(upper=FAR)
+        .where(has_frame),
         keeper_in_cone=shots["id"].map(keepers["in_cone"]).astype(float),
         keeper_off_line=GOAL_X - shots["id"].map(keepers["x"]),
     )

@@ -15,10 +15,13 @@ def test_the_file_changes_only_what_it_mentions(tmp_path):
     assert config.model == Config().model
 
 
-@pytest.mark.parametrize("text, message", [
-    ('colors = "red"', "unknown setting colors"),
-    ("reports = ", "isn't valid TOML"),
-])
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ('colors = "red"', "unknown setting colors"),
+        ("reports = ", "isn't valid TOML"),
+    ],
+)
 def test_mistakes_are_explained(tmp_path, text, message):
     (tmp_path / "xg.toml").write_text(text)
     with pytest.raises(UserError, match=message):

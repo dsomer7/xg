@@ -2,13 +2,13 @@
 
 from pathlib import Path
 
-import pandas as pd 
+import pandas as pd
 
 from xg.data import CACHE_DIR, cached_table, load_events, load_matches
 
-SHOOTOUT = 5   # the period number of a penalty shoot-out
-PERIOD_END = {1: 45, 2: 90, 3: 105, 4: 120}   # the official minute each period ends at
-PITCH_LENGTH = 120   # StatsBomb's pitch, in its own units (about a yard)
+SHOOTOUT = 5  # the period number of a penalty shoot-out
+PERIOD_END = {1: 45, 2: 90, 3: 105, 4: 120}  # the official minute each period ends at
+PITCH_LENGTH = 120  # StatsBomb's pitch, in its own units (about a yard)
 PITCH_WIDTH = 80
 
 
@@ -41,8 +41,8 @@ def shots_from_events(events: pd.DataFrame) -> pd.DataFrame:
             "assist": assist_type(events, shots),
         }
     ).reset_index(drop=True)
-    
-    
+
+
 def flag(events: pd.DataFrame, column: str) -> pd.Series:
     """A True/False column from one of StatsBomb's flags, which are only written when true:
     missing means false. If no event in the match has the flag, the columns isn't there at all."""
@@ -96,7 +96,7 @@ def summarise(shots: pd.DataFrame, by) -> pd.DataFrame:
 
 def load_competition_shots(competition_id: int, season_id: int) -> pd.DataFrame:
     """Every shot of every match in one season of a competition.
-    
+
     Check's each match's score, worked out from its events, against the official result.
     """
     matches = load_matches(competition_id, season_id)
@@ -115,7 +115,7 @@ def load_competition_shots(competition_id: int, season_id: int) -> pd.DataFrame:
 # The six men's international tournaments with every match: name -> (competition_id, season_id)
 MEN_TOURNAMENTS = {
     "World Cup 2018": (43, 3),
-    "World Cup 2022" : (43, 106),
+    "World Cup 2022": (43, 106),
     "Euro 2020": (55, 43),
     "Euro 2024": (55, 282),
     "Copa América 2024": (223, 282),
@@ -128,7 +128,7 @@ HELD_OUT = {
     "Women's World Cup 2023": (72, 107),
 }
 
-SHOTS_VERSION = 4   # add one whenever shots_from_events changes, so old tables aren't used
+SHOTS_VERSION = 4  # add one whenever shots_from_events changes, so old tables aren't used
 SHOTS_DIR = CACHE_DIR / f"shots-v{SHOTS_VERSION}"
 
 
@@ -139,7 +139,8 @@ def load_shots(tournaments: dict[str, tuple[int, int]], cache_dir: Path = SHOTS_
     """
     tables = []
     for name, (competition_id, season_id) in tournaments.items():
-        def make() -> pd.DataFrame:
+
+        def make(name=name, competition_id=competition_id, season_id=season_id) -> pd.DataFrame:
             print(f"Loading every shot of {name}...")
             return load_competition_shots(competition_id, season_id)
 

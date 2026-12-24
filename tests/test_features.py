@@ -2,8 +2,15 @@ import pandas as pd
 import pytest
 
 from xg import features as features_module
-from xg.features import (FAR, FEATURES, add_player_features, distance_to_goal, goal_angle, in_cone,
-                         load_features)
+from xg.features import (
+    FAR,
+    FEATURES,
+    add_player_features,
+    distance_to_goal,
+    goal_angle,
+    in_cone,
+    load_features,
+)
 from xg.freeze import players_in_frames
 
 
@@ -42,23 +49,31 @@ def test_in_cone_from_the_side():
 
 def player(x: float, y: float, teammate: bool = False, position: str = "Center Back") -> dict:
     """One entry of a freeze frame."""
-    return {"location": [x, y], "player": {"name": "Someone"}, "position": {"name": position}, "teammate": teammate}
+    return {
+        "location": [x, y],
+        "player": {"name": "Someone"},
+        "position": {"name": position},
+        "teammate": teammate,
+    }
 
 
 def with_player_features(*frames) -> pd.DataFrame:
     """One shot from the penalty spot for each freeze frame, with the opponents' features."""
-    shots = pd.DataFrame({"id": [f"shot-{n}" for n in range(len(frames))], "x": 108.0, "y": 40.0,
-                          "freeze_frame": list(frames)})
+    shots = pd.DataFrame(
+        {"id": [f"shot-{n}" for n in range(len(frames))], "x": 108.0, "y": 40.0, "freeze_frame": list(frames)}
+    )
     return add_player_features(shots, players_in_frames(shots))
 
 
 def test_player_features_count_opponents_only():
-    shot = with_player_features([
-        player(119, 40, position="Goalkeeper"),
-        player(114, 41),  # in the way
-        player(108, 43),  # level with the ball, 3 yards to the side
-        player(110, 40, teammate=True),  # in the way, but a teammate
-    ]).iloc[0]
+    shot = with_player_features(
+        [
+            player(119, 40, position="Goalkeeper"),
+            player(114, 41),  # in the way
+            player(108, 43),  # level with the ball, 3 yards to the side
+            player(110, 40, teammate=True),  # in the way, but a teammate
+        ]
+    ).iloc[0]
     assert shot["defenders_in_cone"] == 1
     assert shot["nearest_defender"] == pytest.approx(3)
     assert shot["keeper_in_cone"] == 1
@@ -79,9 +94,17 @@ def test_player_features_when_someone_is_missing():
 
 def test_load_features_leaves_out_penalties(monkeypatch):
     frame = [player(119, 40, position="Goalkeeper"), player(114, 41)]
-    shots = pd.DataFrame({"id": ["a", "b"], "x": [108.0, 108.0], "y": [40.0, 40.0],
-                          "shot_type": ["Penalty", "Open Play"], "freeze_frame": [float("nan"), frame],
-                          "body_part": "Head", "assist": "cross"})
+    shots = pd.DataFrame(
+        {
+            "id": ["a", "b"],
+            "x": [108.0, 108.0],
+            "y": [40.0, 40.0],
+            "shot_type": ["Penalty", "Open Play"],
+            "freeze_frame": [float("nan"), frame],
+            "body_part": "Head",
+            "assist": "cross",
+        }
+    )
     monkeypatch.setattr(features_module, "load_shots", lambda tournaments: shots)
     loaded = load_features({"Any Cup": (1, 1)})
     assert list(loaded["id"]) == ["b"]

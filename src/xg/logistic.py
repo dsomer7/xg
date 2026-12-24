@@ -1,6 +1,6 @@
 """Logistic regression by hand, in numpy: the model inside the simplest xG"""
 
-import numpy as np 
+import numpy as np
 
 
 def sigmoid(z):
@@ -15,13 +15,10 @@ def log_loss(y, p) -> float:
 
 
 def fit_logistic(
-    X: np.ndarray, 
-    y: np.ndarray, 
-    learning_rate: float = 1.0, 
-    steps: int = 500
+    X: np.ndarray, y: np.ndarray, learning_rate: float = 1.0, steps: int = 500
 ) -> tuple[np.ndarray, list[float]]:
     """Fit P(goal) = sigmoid(w0 + w1 x1 + w2 x2 + ...) by gradient descent on the log loss.
-    
+
     X has one row per shot and one column per feature. Returns the weights [w0, w1, w2, ...],
     in the features' own units, and the log loss before every step.
     """
@@ -35,7 +32,7 @@ def fit_logistic(
         gradient = Z.T @ (p - y) / len(y)
         w = w - learning_rate * gradient
     slopes = w[1:] / std
-    intercept = w[0] -  np.sum(slopes * mean)
+    intercept = w[0] - np.sum(slopes * mean)
     return np.concatenate([[intercept], slopes]), losses
 
 

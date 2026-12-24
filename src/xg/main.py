@@ -27,8 +27,14 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(required=True, metavar="command")
 
     train = subparsers.add_parser("train", help="train an xG model and save it")
-    train.add_argument("--competitions", type=competitions, nargs="+", default=["men-tournaments"], metavar="C",
-                       help="men-tournaments, or seasons as IDs such as 43/106 (default: men-tournaments)")
+    train.add_argument(
+        "--competitions",
+        type=competitions,
+        nargs="+",
+        default=["men-tournaments"],
+        metavar="C",
+        help="men-tournaments, or seasons as IDs such as 43/106 (default: men-tournaments)",
+    )
     train.add_argument("--model", choices=commands.MODELS, default="logistic", help="default: logistic")
     train.add_argument("--out", metavar="FILE", help="where to save it (default: 'model' in xg.toml)")
     train.set_defaults(run=commands.train)
@@ -43,8 +49,13 @@ def build_parser() -> argparse.ArgumentParser:
     player.set_defaults(run=commands.player)
     for command in [match, player]:
         command.add_argument("--use", metavar="FILE", help="a saved model (default: 'model' in xg.toml)")
-        command.add_argument("--report", nargs="?", const="", metavar="FOLDER",
-                             help="save a page, in FOLDER or in 'reports' from xg.toml")
+        command.add_argument(
+            "--report",
+            nargs="?",
+            const="",
+            metavar="FOLDER",
+            help="save a page, in FOLDER or in 'reports' from xg.toml",
+        )
 
     matches = subparsers.add_parser("matches", help="list the seasons, or the matches of one")
     matches.add_argument("season", type=season_ids, nargs="?", help="IDs such as 43/106")

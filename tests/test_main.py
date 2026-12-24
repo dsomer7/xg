@@ -5,8 +5,12 @@ from xg.commands import find_player
 from xg.config import UserError
 from xg.main import build_parser, main
 
-NAMES = {"Lionel Andrés Messi Cuccittini": "Lionel Messi", "Pedro Eliezer Rodríguez Ledesma": "Pedro",
-         "Pedro González López": "Pedri", "Pedro Alcalá Guirado": "Pedro Alcalá"}
+NAMES = {
+    "Lionel Andrés Messi Cuccittini": "Lionel Messi",
+    "Pedro Eliezer Rodríguez Ledesma": "Pedro",
+    "Pedro González López": "Pedri",
+    "Pedro Alcalá Guirado": "Pedro Alcalá",
+}
 
 
 def test_the_commands_from_the_roadmap():
@@ -31,7 +35,7 @@ def test_a_season_that_isnt_one(capsys):
 
 def test_find_player():
     assert NAMES[find_player("messi", NAMES)] == "Lionel Messi"
-    assert NAMES[find_player("pedro", NAMES)] == "Pedro"   # exactly his nickname
+    assert NAMES[find_player("pedro", NAMES)] == "Pedro"  # exactly his nickname
     with pytest.raises(UserError, match="Pedri, Pedro, Pedro Alcalá"):
         find_player("ped", NAMES)
     with pytest.raises(UserError, match="no player"):
@@ -39,6 +43,6 @@ def test_find_player():
 
 
 def test_a_user_error_ends_the_program_with_one_line(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)   # a folder without a model
+    monkeypatch.chdir(tmp_path)  # a folder without a model
     with pytest.raises(SystemExit, match="xg: there's no model in"):
         main(["match", "3869685"])

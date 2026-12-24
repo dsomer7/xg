@@ -2,8 +2,8 @@
 
 from collections.abc import Callable
 
-import numpy as np 
-import pandas as pd 
+import numpy as np
+import pandas as pd
 
 from xg.logistic import log_loss
 from xg.model import match_folds, predict_xg
@@ -30,8 +30,11 @@ def calibration_table(y, p, groups: int = 10) -> pd.DataFrame:
     return table
 
 
-def xg_by_situation(shots: pd.DataFrame, situations: dict[str, pd.Series], columns: list[str]) -> pd.DataFrame:
-    """One row per situation (a True/False column choosing some of the shots): how many shots, how many went in, and each xG column added up."""
+def xg_by_situation(
+    shots: pd.DataFrame, situations: dict[str, pd.Series], columns: list[str]
+) -> pd.DataFrame:
+    """One row per situation (a True/False column choosing some of the shots): how many shots, how many
+    went in, and each xG column added up."""
     rows = {}
     for name, chosen in situations.items():
         picked = shots[chosen]
@@ -62,7 +65,7 @@ def importance(
     fit: Callable,
     groups: dict[str, list[str]],
     repeats: int = 5,
-    seed: int = 0
+    seed: int = 0,
 ) -> pd.Series:
     """How much the log loss rises when a group of columns is shuffled among the shots, so that it
     says nothing any more. Measured on shots the model hasn't seen, averaged over folds and repeats."""

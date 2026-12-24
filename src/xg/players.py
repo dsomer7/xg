@@ -38,7 +38,9 @@ def season_table(games: pd.DataFrame, least: int = 900) -> pd.DataFrame:
     totals = totals[totals["minutes"] >= least]
     for column in ["shots", "goals", "xg"]:
         totals[f"{column}_90"] = 90 * totals[column] / totals["minutes"]
-    intervals = [per_90_interval(own["xg"], own["minutes"])
-                 for own in (games[games["player"] == player] for player in totals.index)]
+    intervals = [
+        per_90_interval(own["xg"], own["minutes"])
+        for own in (games[games["player"] == player] for player in totals.index)
+    ]
     totals["xg_90_low"], totals["xg_90_high"] = zip(*intervals)
     return totals.sort_values("xg_90", ascending=False)

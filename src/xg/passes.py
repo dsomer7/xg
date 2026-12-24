@@ -34,7 +34,9 @@ def passes_from_events(events: pd.DataFrame) -> pd.DataFrame:
 
 def completion(passes: pd.DataFrame, by) -> pd.DataFrame:
     """Passes, completed passes and the share completed, for each group."""
-    table = passes.groupby(by, observed=True).agg(passes=("completed", "size"), completed=("completed", "sum"))
+    table = passes.groupby(by, observed=True).agg(
+        passes=("completed", "size"), completed=("completed", "sum")
+    )
     table["share"] = table["completed"] / table["passes"]
     return table
 

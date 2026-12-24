@@ -3,8 +3,7 @@ import pandas as pd
 import pytest
 
 from xg.logistic import log_loss
-from xg.model import (cross_validated_xg, fit_boosting, fit_model, loss_by_trees, predict_xg,
-                      split_by_match)
+from xg.model import cross_validated_xg, fit_boosting, fit_model, loss_by_trees, predict_xg, split_by_match
 
 
 def test_split_by_match_keeps_each_match_on_one_side():
@@ -23,7 +22,9 @@ def test_split_by_match_is_the_same_every_time():
 
 
 def test_predict_xg_uses_the_features_the_model_learned():
-    shots = pd.DataFrame({"distance": [5.0, 10, 20, 30, 6, 25], "goal": [True, True, False, False, False, True]})
+    shots = pd.DataFrame(
+        {"distance": [5.0, 10, 20, 30, 6, 25], "goal": [True, True, False, False, False, True]}
+    )
     model = fit_model(shots, ["distance"])
     with_more_columns = shots.assign(angle=0.0, player="Someone")
     xg = predict_xg(model, with_more_columns)
@@ -33,7 +34,9 @@ def test_predict_xg_uses_the_features_the_model_learned():
 
 
 def test_fit_model_fills_in_missing_values():
-    shots = pd.DataFrame({"distance": [5.0, 10, 20, 30, 6, 25], "goal": [True, True, False, False, False, True]})
+    shots = pd.DataFrame(
+        {"distance": [5.0, 10, 20, 30, 6, 25], "goal": [True, True, False, False, False, True]}
+    )
     model = fit_model(shots, ["distance"])
     unknown, median = predict_xg(model, pd.DataFrame({"distance": [np.nan, 15.0]}))
     assert unknown == pytest.approx(median)  # 15 is halfway between 10 and 20
@@ -52,11 +55,13 @@ def test_cross_validated_xg_never_uses_a_shots_own_match():
 
 
 def test_fit_model_takes_words_as_well_as_numbers():
-    shots = pd.DataFrame({
-        "distance": [10.0, 12, 11, 13, 10, 12, 11, 13],
-        "body_part": ["Foot", "Foot", "Foot", "Foot", "Head", "Head", "Head", "Head"],
-        "goal": [True, True, True, False, True, False, False, False],
-    })
+    shots = pd.DataFrame(
+        {
+            "distance": [10.0, 12, 11, 13, 10, 12, 11, 13],
+            "body_part": ["Foot", "Foot", "Foot", "Foot", "Head", "Head", "Head", "Head"],
+            "goal": [True, True, True, False, True, False, False, False],
+        }
+    )
     model = fit_model(shots, ["distance", "body_part"])
     new = pd.DataFrame({"distance": [11.0, 11.0, 11.0], "body_part": ["Foot", "Head", "Elbow"]})
     foot, head, elbow = predict_xg(model, new)
@@ -67,8 +72,13 @@ def made_up_shots(chance) -> pd.DataFrame:
     """2000 shots in 100 matches, from 0 to 30 yards; 'chance' turns a distance into a probability."""
     rng = np.random.default_rng(0)
     distance = rng.uniform(0, 30, size=2000)
-    return pd.DataFrame({"match_id": np.repeat(np.arange(100), 20), "distance": distance,
-                         "goal": rng.random(2000) < chance(distance)})
+    return pd.DataFrame(
+        {
+            "match_id": np.repeat(np.arange(100), 20),
+            "distance": distance,
+            "goal": rng.random(2000) < chance(distance),
+        }
+    )
 
 
 def test_boosting_can_learn_a_bend():

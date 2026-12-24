@@ -2,8 +2,7 @@ import pandas as pd
 import pytest
 
 from xg import shots as shots_module
-from xg.shots import (flip, goals_by_team, load_competition_shots, 
-                      load_shots, shots_from_events, summarise)
+from xg.shots import flip, goals_by_team, load_competition_shots, load_shots, shots_from_events, summarise
 
 
 def shot(team: str, outcome: str, period: int = 1, location=(108.0, 40.0), **flags) -> dict:
@@ -74,17 +73,19 @@ def pass_event(pass_id: str, **flags) -> dict:
 
 
 def test_assist_type_looks_up_the_pass_before_the_shot():
-    events = events_table([
-        pass_event("p1", cross=True),
-        shot("A", "Saved", key_pass_id="p1"),
-        pass_event("p2", cross=True, cut_back=True),
-        shot("A", "Saved", key_pass_id="p2"),
-        pass_event("p3", through_ball=True),
-        shot("A", "Goal", key_pass_id="p3"),
-        pass_event("p4"),
-        shot("A", "Saved", key_pass_id="p4"),
-        shot("A", "Saved"),
-    ])
+    events = events_table(
+        [
+            pass_event("p1", cross=True),
+            shot("A", "Saved", key_pass_id="p1"),
+            pass_event("p2", cross=True, cut_back=True),
+            shot("A", "Saved", key_pass_id="p2"),
+            pass_event("p3", through_ball=True),
+            shot("A", "Goal", key_pass_id="p3"),
+            pass_event("p4"),
+            shot("A", "Saved", key_pass_id="p4"),
+            shot("A", "Saved"),
+        ]
+    )
     assists = ["cross", "cut-back", "through ball", "other pass", "none"]
     assert list(shots_from_events(events)["assist"]) == assists
 
@@ -102,8 +103,8 @@ def test_goals_by_team_gives_own_goals_to_the_other_team():
 def test_goals_by_team_ignores_the_shootout():
     events = events_table([shot("A", "Goal"), shot("B", "Goal", period=5)])
     assert goals_by_team(events) == {"A": 1, "B": 0}
-    
-    
+
+
 def test_flip_sends_a_shot_to_the_other_end_and_side():
     flipped = flip(pd.DataFrame({"x": [108.0, 100.0], "y": [40.0, 30.0]}))
     assert list(flipped["x"]) == [12.0, 20.0]
@@ -113,8 +114,8 @@ def test_flip_sends_a_shot_to_the_other_end_and_side():
 def test_flip_twice_changes_nothing():
     shots = pd.DataFrame({"x": [100.0, 115.5], "y": [30.0, 62.0]})
     pd.testing.assert_frame_equal(flip(flip(shots)), shots)
-    
-    
+
+
 def test_summarise_adds_up_each_group():
     shots = pd.DataFrame(
         {
@@ -135,7 +136,13 @@ def fake_competition(monkeypatch, home_score: int) -> None:
     """One match, A v B, whose events hold one goal by A and whose official result is
     'home_score'-0. Replaces load_matches and load_events, so nothing is downloaded."""
     matches = pd.DataFrame(
-        {"match_id": [7], "home_team": ["A"], "away_team": ["B"], "home_score": [home_score], "away_score": [0]}
+        {
+            "match_id": [7],
+            "home_team": ["A"],
+            "away_team": ["B"],
+            "home_score": [home_score],
+            "away_score": [0],
+        }
     )
     events = events_table([shot("A", "Goal"), other("Pass", "B")])
     monkeypatch.setattr(shots_module, "load_matches", lambda competition_id, season_id: matches)
@@ -151,21 +158,21 @@ def test_load_competition_shots_rejects_a_wrong_score(monkeypatch):
     fake_competition(monkeypatch, home_score=2)
     with pytest.raises(ValueError, match="match 7"):
         load_competition_shots(1, 1)
-        
-        
+
+
 def test_load_shots_works_each_season_out_once(tmp_path, monkeypatch):
     calls = []
-    
+
     def fake_load(competition_id, season_id):
         calls.append((competition_id, season_id))
         return pd.DataFrame({"match_id": [competition_id], "goal": [True]})
-    
+
     monkeypatch.setattr(shots_module, "load_competition_shots", fake_load)
     tournaments = {"Cup A": (1, 10), "Cup B": (2, 20)}
-    
+
     first = load_shots(tournaments, tmp_path)
     second = load_shots(tournaments, tmp_path)
-    
+
     pd.testing.assert_frame_equal(first, second)
     assert calls == [(1, 10), (2, 20)]
     assert list(first["tournament"]) == ["Cup A", "Cup B"]

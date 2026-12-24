@@ -2,8 +2,8 @@
 
 from collections.abc import Callable, Iterator
 
-import numpy as np 
-import pandas as pd 
+import numpy as np
+import pandas as pd
 from sklearn.compose import ColumnTransformer, make_column_selector, make_column_transformer
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.impute import SimpleImputer
@@ -16,9 +16,7 @@ from xg.logistic import log_loss
 
 
 def split_by_match(
-    shots: pd.DataFrame, 
-    test_share: float = 0.25, 
-    seed: int = 0
+    shots: pd.DataFrame, test_share: float = 0.25, seed: int = 0
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Training and test shots. Whole matches go to one side or the other, chosen at random
     (but the same every time for the same seed)."""
@@ -61,15 +59,12 @@ def fit_boosting(shots: pd.DataFrame, features: list[str], leaves: int = 2, tree
 
 def predict_xg(model: Pipeline, shots: pd.DataFrame) -> np.ndarray:
     """Each shot's chance of being a goal, from the features the model was trained on."""
-    return model.predict_proba(shots[model.feature_names_in_])[:,1]
+    return model.predict_proba(shots[model.feature_names_in_])[:, 1]
 
 
-def match_xg(
-    model: Pipeline, 
-    shots: pd.DataFrame, 
-    penalty_xg: float
-) -> np.ndarray:
-    """Xg for every shot of a match, penalties included: the model's for every shot, and 'penalty_xg' for each penalty."""
+def match_xg(model: Pipeline, shots: pd.DataFrame, penalty_xg: float) -> np.ndarray:
+    """Xg for every shot of a match, penalties included: the model's for every shot, and 'penalty_xg'
+    for each penalty."""
     return np.where(shots["shot_type"] == "Penalty", penalty_xg, predict_xg(model, shots))
 
 
@@ -81,10 +76,7 @@ def match_folds(shots: pd.DataFrame, folds: int = 5) -> Iterator[tuple[np.ndarra
 
 
 def cross_validated_xg(
-    shots: pd.DataFrame,
-    features: list[str],
-    fit: Callable = fit_model,
-    folds: int = 5
+    shots: pd.DataFrame, features: list[str], fit: Callable = fit_model, folds: int = 5
 ) -> np.ndarray:
     """Each shot's xG from a model that hasn't seen its match, trained by 'fit' on the other folds."""
     xg = np.zeros(len(shots))
@@ -109,5 +101,6 @@ def loss_by_trees(shots: pd.DataFrame, features: list[str], leaves: int, trees: 
         for tree, p in enumerate(unseen):
             xg[tree, judge] = p[:, 1]
     validation = [log_loss(goal, p) for p in xg]
-    return pd.DataFrame({"training": np.mean(training, axis=0), "validation": validation},
-                        index=range(1, trees + 1))
+    return pd.DataFrame(
+        {"training": np.mean(training, axis=0), "validation": validation}, index=range(1, trees + 1)
+    )

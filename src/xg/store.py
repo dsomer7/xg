@@ -15,7 +15,7 @@ from xg.config import UserError
 class SavedModel:
     model: Pipeline
     penalty_xg: float
-    info: dict   # what it learned from: 'kind', 'competitions', 'shots', 'matches' (IDs)
+    info: dict  # what it learned from: 'kind', 'competitions', 'shots', 'matches' (IDs)
 
     def has_seen(self, match_id: int) -> bool:
         return match_id in self.info["matches"]
@@ -37,7 +37,9 @@ def load_model(path: Path) -> SavedModel:
     label = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
     version = label.pop("scikit-learn")
     if version != sklearn.__version__:
-        raise UserError(f"{path} was saved by scikit-learn {version} and this is {sklearn.__version__}: "
-                        "make it again with 'xg train'")
+        raise UserError(
+            f"{path} was saved by scikit-learn {version} and this is {sklearn.__version__}: "
+            "make it again with 'xg train'"
+        )
     penalty_xg = label.pop("penalty_xg")
     return SavedModel(pickle.loads(path.read_bytes()), penalty_xg, label)
