@@ -2,7 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from xg.model import cross_validated_xg, fit_model, predict_xg, split_by_match
+from xg.logistic import log_loss
+from xg.model import (cross_validated_xg, fit_boosting, fit_model, loss_by_trees, predict_xg,
+                      split_by_match)
 
 
 def test_split_by_match_keeps_each_match_on_one_side():
@@ -59,3 +61,29 @@ def test_fit_model_takes_words_as_well_as_numbers():
     new = pd.DataFrame({"distance": [11.0, 11.0, 11.0], "body_part": ["Foot", "Head", "Elbow"]})
     foot, head, elbow = predict_xg(model, new)
     assert head < elbow < foot  # a word it has never seen: no opinion either way
+
+
+def made_up_shots(chance) -> pd.DataFrame:
+    """2000 shots in 100 matches, from 0 to 30 yards; 'chance' turns a distance into a probability."""
+    rng = np.random.default_rng(0)
+    distance = rng.uniform(0, 30, size=2000)
+    return pd.DataFrame({"match_id": np.repeat(np.arange(100), 20), "distance": distance,
+                         "goal": rng.random(2000) < chance(distance)})
+
+
+def test_boosting_can_learn_a_bend():
+    shots = made_up_shots(lambda distance: np.where((distance > 10) & (distance < 20), 0.8, 0.1))
+    new = pd.DataFrame({"distance": [5.0, 15, 25]})
+    near, middle, far = predict_xg(fit_boosting(shots, ["distance"]), new)
+    assert middle > 0.6 and near < 0.25 and far < 0.25
+    straight = predict_xg(fit_model(shots, ["distance"]), new)
+    assert straight.max() - straight.min() < 0.2  # one slope can't go up and then down
+
+
+def test_loss_by_trees_ends_where_cross_validation_does():
+    shots = made_up_shots(lambda distance: np.exp(-distance / 10))
+    losses = loss_by_trees(shots, ["distance"], leaves=2, trees=30)
+    assert list(losses.index) == list(range(1, 31))
+    assert losses["training"].is_monotonic_decreasing
+    xg = cross_validated_xg(shots, ["distance"], lambda *args: fit_boosting(*args, leaves=2, trees=30))
+    assert losses["validation"].iloc[-1] == pytest.approx(log_loss(shots["goal"], xg))

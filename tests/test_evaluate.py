@@ -2,8 +2,10 @@ import numpy as np
 import pandas as pd 
 import pytest
 
-from xg.evaluate import brier_score, calibration_table, improvement, scores, xg_by_situation
+from xg.evaluate import (brier_score, calibration_table, importance, improvement, scores,
+                         xg_by_situation)
 from xg.logistic import log_loss
+from xg.model import fit_model
 
 
 def test_brier_score():
@@ -52,3 +54,14 @@ def test_improvement_isnt_sure_about_a_change_that_means_nothing():
     noise = np.where(rng.random(1000) < 0.5, 0.09, 0.11)
     _, low, high = improvement(y, np.full(1000, 0.1), noise, matches=np.repeat(np.arange(50), 20))
     assert low < 0 < high
+
+
+def test_importance_finds_the_column_that_matters():
+    rng = np.random.default_rng(0)
+    shots = pd.DataFrame({"match_id": np.repeat(np.arange(100), 20), "distance": rng.uniform(0, 30, 2000),
+                          "shirt_number": rng.integers(1, 24, size=2000)})
+    shots["goal"] = rng.random(2000) < np.exp(-shots["distance"] / 10)
+    features = ["distance", "shirt_number"]
+    rises = importance(shots, features, fit_model, {name: [name] for name in features})
+    assert rises["distance"] > 0.05
+    assert abs(rises["shirt_number"]) < 0.005

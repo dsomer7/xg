@@ -1,9 +1,12 @@
 """How good is an xG model? Scores to compare models, and a calibration table."""
 
+from collections.abc import Callable
+
 import numpy as np 
 import pandas as pd 
 
 from xg.logistic import log_loss
+from xg.model import match_folds, predict_xg
 
 
 def brier_score(y, p) -> float:
@@ -51,3 +54,27 @@ def improvement(y, before, after, matches, samples: int = 2000, seed: int = 0) -
     resampled = gains[drawn].sum(axis=1) / shots[drawn].sum(axis=1)
     low, high = np.quantile(resampled, [0.025, 0.975])
     return float(gain.mean()), float(low), float(high)
+
+
+def importance(
+    shots: pd.DataFrame,
+    features: list[str],
+    fit: Callable,
+    groups: dict[str, list[str]],
+    repeats: int = 5,
+    seed: int = 0
+) -> pd.Series:
+    """How much the log loss rises when a group of columns is shuffled among the shots, so that it
+    says nothing any more. Measured on shots the model hasn't seen, averaged over folds and repeats."""
+    rng = np.random.default_rng(seed)
+    rises = {name: [] for name in groups}
+    for learn, judge in match_folds(shots):
+        model = fit(shots.iloc[learn], features)
+        unseen = shots.iloc[judge]
+        intact = log_loss(unseen["goal"], predict_xg(model, unseen))
+        for name, columns in groups.items():
+            for _ in range(repeats):
+                shuffled = unseen.copy()
+                shuffled[columns] = unseen[columns].iloc[rng.permutation(len(unseen))].to_numpy()
+                rises[name].append(log_loss(unseen["goal"], predict_xg(model, shuffled)) - intact)
+    return pd.Series({name: float(np.mean(rise)) for name, rise in rises.items()})
